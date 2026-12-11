@@ -568,6 +568,7 @@ function afterMap(){
   const learn=()=>{const w=$('#mapwrap');if(!img.naturalWidth||!w)return false;V.aspect=V.aspect||{};const a=img.naturalHeight/img.naturalWidth;const changed=Math.abs((V.aspect[m0.id]||0)-a)>0.001||V.wrapW!==w.clientWidth;V.aspect[m0.id]=a;V.wrapW=w.clientWidth;return changed;};
   img.addEventListener('load',()=>{fit();restore();if(learn())render();});restore();if(img.naturalWidth)learn();
   $('#mapwrap').addEventListener('scroll',e=>{V.mapScroll={id:m0.id,x:e.target.scrollLeft,y:e.target.scrollTop};},{passive:true});
+  setupPinch($('#mapwrap'),inner,m0);
   inner.addEventListener('click',e=>{
     const placing=V.mapMode==='place'&&V.placeId;
     if(!placing&&e.target.closest('[data-act]')&&e.target.closest('[data-act]')!==inner)return;
@@ -726,6 +727,28 @@ function download(name,text,type){
 function saveFile(name,text,type){try{const b=new Blob([text],{type:type||'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();}catch(e){toast('保存できませんでした。コピーを使ってください');}}
 
 /* ========= 操作 ========= */
+/* ---- 地図：2本指で拡大縮小（パソコンは Ctrl＋ホイール） ---- */
+const ZMIN=1,ZMAX=8;let regroupT=null;
+function zoomTo(w,inner,m,z,cx,cy){ // cx,cy＝画面上の基準点（指の真ん中）
+  z=Math.min(ZMAX,Math.max(ZMIN,z));const r=w.getBoundingClientRect();
+  const px=cx-r.left,py=cy-r.top,ow=inner.offsetWidth,oh=inner.offsetHeight;
+  const fx=(w.scrollLeft+px)/ow,fy=(w.scrollTop+py)/oh;
+  inner.style.width=z*100+'%';V.zooms[m.id]=z;
+  w.scrollLeft=fx*inner.offsetWidth-px;w.scrollTop=fy*inner.offsetHeight-py;
+  V.mapScroll={id:m.id,x:w.scrollLeft,y:w.scrollTop};
+  clearTimeout(regroupT);regroupT=setTimeout(()=>{if(!PINCH)renderSoon()},350); // 重なりのまとめ直し
+}
+let PINCH=null;
+function setupPinch(w,inner,m){
+  const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  const mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
+  w.addEventListener('touchstart',e=>{if(e.touches.length===2){PINCH={d:dist(e.touches),z:V.zooms[m.id]||1};DRAG=true;}},{passive:true});
+  w.addEventListener('touchmove',e=>{if(!PINCH||e.touches.length!==2)return;e.preventDefault();
+    const [cx,cy]=mid(e.touches);zoomTo(w,inner,m,PINCH.z*dist(e.touches)/PINCH.d,cx,cy);},{passive:false});
+  const end=e=>{if(PINCH&&e.touches.length<2){PINCH=null;DRAG=false;justDragged=true;setTimeout(()=>{justDragged=false},250);clearTimeout(regroupT);regroupT=setTimeout(renderSoon,200);}};
+  w.addEventListener('touchend',end);w.addEventListener('touchcancel',end);
+  w.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();zoomTo(w,inner,m,(V.zooms[m.id]||1)*Math.exp(-e.deltaY*0.01),e.clientX,e.clientY);},{passive:false});
+}
 /* ---- 置くモード：引っぱって置く・動かす ---- */
 let justDragged=false;
 document.addEventListener('click',e=>{if(justDragged){justDragged=false;e.stopPropagation();e.preventDefault();}},true);
@@ -839,7 +862,7 @@ document.addEventListener('click',async e=>{
     else{const ar=m.areas.find(x=>x.id===id);const cs=S.circles.filter(c=>spaceKey(c.space).startsWith(spaceKey(ar.label))).sort(cmpSpace);
       sheet(`<h3>エリア ${esc(ar.label)}</h3>${cs.length?cs.map(c=>`<button class="btn block" style="margin-bottom:6px;justify-content:flex-start" data-act="openCircle" data-id="${c.id}">${esc(c.space)} ${esc(c.name)}（${cState(c)==='done'?'完了':CST[c.status||'todo']}）</button>`).join(''):'<p class="hint">このエリアのサークルはありません</p>'}<div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);}break;}
   case 'areaSave':{const l=$('#ar-l').value.trim();if(!l)break;const m=curMap();(m.areas=m.areas||[]).push({id:uid(),label:l,x:sheetCtx.x,y:sheetCtx.y});save();closeSheet();render();break;}
-  case 'zoom':{const m=curMap();if(!m)break;V.mapScroll=null;const z=V.zooms[m.id]||1;V.zooms[m.id]=Math.min(6,Math.max(1,z+(Number(el.dataset.v)>0?0.5:-0.5)));render();break;}
+  case 'zoom':{const m=curMap();if(!m)break;V.mapScroll=null;const z=V.zooms[m.id]||1;V.zooms[m.id]=Math.min(ZMAX,Math.max(ZMIN,z+(Number(el.dataset.v)>0?0.5:-0.5)));render();break;}
   case 'unplace':{const c=circle(id);c.mapId=null;c.x=c.y=null;touch(c);save();closeSheet();render();toast('地図から外しました');break;}
   case 'dockClose':V.sel=null;render();break;
   case 'menuImg':{const c=circle(id);sheet(`<h3>お品書き：${esc(c.name)}</h3><img class="big-img" data-img="${c.menuImg}" alt="お品書き"><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
