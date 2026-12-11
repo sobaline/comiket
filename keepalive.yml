@@ -1,0 +1,45 @@
+# Supabase の無料プランが「1週間使われていない」と判断して止まらないように、
+# 3日ごとにデータベースへ軽い問い合わせを1回だけ送ります（データは何も変えません）。
+# また、公開（Public）リポジトリは60日間更新がないと自動実行が止められるので、
+# 40日以上更新がないときだけ、小さな記録ファイルを1つ更新して止まらないようにします。
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '17 3 */3 * *'   # 3日ごと 12:17（日本時間）ごろ
+  workflow_dispatch:          # 「Run workflow」ボタンで手動でも動かせる
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "https://mrfvtutjxtvisrnxzznt.supabase.co/rest/v1/rpc/comiket_pull" \
+            -H "apikey: sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY" \
+            -H "Authorization: Bearer sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY" \
+            -H "Content-Type: application/json" \
+            -d '{"p_event":"00000000-0000-4000-8000-000000000000","p_after":0}')
+          echo "Supabase responded: $code"
+          test "$code" = "200"
+
+      - uses: actions/checkout@v4
+
+      - name: Keep this repository active (only if no update for 40 days)
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $((now - last)) -gt $((40 * 86400)) ]; then
+            date -u +%Y-%m-%dT%H:%M:%SZ > .github/keepalive-stamp.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive-stamp.txt
+            git commit -m "chore: keep scheduled workflow active"
+            git push
+          else
+            echo "Repository was updated recently. Nothing to do."
+          fi
