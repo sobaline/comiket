@@ -1,0 +1,23 @@
+# Supabase の無料プランが「1週間使われていない」と判断して止まらないように、
+# 3日ごとにデータベースへ軽い問い合わせを1回だけ送ります（データは何も変えません）。
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '17 3 */3 * *'   # 3日ごと 12:17（日本時間）ごろ
+  workflow_dispatch:          # 「Run workflow」ボタンで手動でも動かせる
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "https://mrfvtutjxtvisrnxzznt.supabase.co/rest/v1/rpc/comiket_pull" \
+            -H "apikey: sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY" \
+            -H "Authorization: Bearer sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY" \
+            -H "Content-Type: application/json" \
+            -d '{"p_event":"00000000-0000-4000-8000-000000000000","p_after":0}')
+          echo "Supabase responded: $code"
+          test "$code" = "200"
