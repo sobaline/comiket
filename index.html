@@ -142,6 +142,9 @@ html.lock,body.lock{overflow:hidden;overscroll-behavior:none;height:100%}
 .ghost{position:fixed;z-index:80;pointer-events:none;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px}
 .ghost .g-sq{width:18px;height:18px;border:3px solid var(--pin-todo);border-radius:3px;box-shadow:0 0 0 1px #fff,inset 0 0 0 1px #fff}
 .ghost .g-l{background:#1d1d1f;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;transform:translateY(-44px)}
+.irow{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;display:grid;gap:6px;background:#fafafa}
+.irow input[type=text],.irow input[type=number],.irow select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
+.ir3{display:grid;grid-template-columns:1.3fr .6fr 1fr;gap:6px}.ir2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .dk-links{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
 .dk-links a{text-decoration:none;color:inherit}
 .fullbar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:46;display:flex;gap:6px}
@@ -273,7 +276,7 @@ let syncing=false,syncAgain=false,syncTimer=null,lastSync=0,syncErr='',DRAG=fals
 function scheduleSync(ms){clearTimeout(syncTimer);syncTimer=setTimeout(sync,ms||0)}
 async function sync(){
   if(!validEid)return;if(syncing){syncAgain=true;return}
-  syncing=true;updateSyncUI();let changed=false,retry=false;
+  syncing=true;lastPoll=Date.now();updateSyncUI();let changed=false,retry=false;
   try{
     for(let i=0;i<50;i++){const rows=await rpc('comiket_pull',{p_event:EID,p_after:CUR});
       for(const r of rows){if(applyRemote(r))changed=true;CUR=Math.max(CUR,Number(r.seq))}
@@ -298,9 +301,16 @@ function syncText(){
   if(syncing)return '同期中…';
   if(n)return `未送信 ${n}件（${syncErr||'送信待ち'}）・つながったら自動で送ります`;
   if(syncErr)return `⚠ ${syncErr}・最終同期 ${hhmm(lastSync)||'―'}`;
-  return `同期済み ${hhmm(lastSync)}`}
+  if(idleLevel()==='pause')return `休止中（しばらく操作がないので通信を止めています）・画面をさわると再開`;
+  return `同期済み ${hhmm(lastSync)}${idleLevel()==='idle'?'（省エネ中：1分ごとに確認）':''}`}
 function updateSyncUI(){const e=$('#syncbar');if(e){e.textContent=(saveOk?'':'⚠ 端末に保存できません（容量不足？）・')+syncText();e.className='syncbar '+(syncErr||!saveOk?'warn':'')}}
-setInterval(()=>{if(document.visibilityState==='visible'&&validEid)sync()},8000);
+// 放置対策：さわっている間は8秒ごと、3分さわらないと1分ごと、15分さわらないと確認を止める（画面をさわると再開）
+let lastAct=Date.now(),lastPoll=0;
+const idleLevel=()=>{const d=Date.now()-lastAct;return d<3*60e3?'active':d<15*60e3?'idle':'pause'};
+['pointerdown','keydown','touchstart','wheel','scroll'].forEach(ev=>addEventListener(ev,()=>{const was=idleLevel();lastAct=Date.now();if(was!=='active'&&validEid){sync()}},{passive:true,capture:true}));
+setInterval(()=>{if(document.visibilityState!=='visible'||!validEid)return;const lv=idleLevel();updateSyncUI();
+  if(lv==='pause')return;
+  if(Date.now()-lastPoll>=(lv==='active'?8000:60000))sync()},2000);
 window.addEventListener('online',()=>sync());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
 async function createEvent(init){
@@ -640,6 +650,7 @@ function sheet(html,ctx){closeSheet();sheetCtx=ctx||{};const bg=document.createE
 // 開いたときから変えた欄だけを保存する（その間にほかの人が変えた欄を古い値で上書きしない）
 const ch=sel=>{const o=sheetCtx&&sheetCtx.orig;return !o||!(sel in o)||$(sel).value!==o[sel]};
 function formDirty(){const bg=$('#sheetbg');if(!bg||!sheetCtx||!sheetCtx.orig)return false;
+  if([...bg.querySelectorAll('.ir-name')].some(x=>x.value.trim()))return true;
   return [...bg.querySelectorAll('input[id],select[id],textarea[id]')].some(x=>x.type==='file'?x.files.length>0:(('#'+x.id) in sheetCtx.orig&&x.value!==sheetCtx.orig['#'+x.id]))}
 function closeSheet(){$('#sheetbg')?.remove();}
 function ask(msg){return new Promise(res=>{const bg=document.createElement('div');bg.className='sheet-bg';bg.style.zIndex=70;
@@ -657,8 +668,17 @@ function circleForm(c){
   <div class="f"><label>担当（買いに行く人）</label><select id="cf-as">${memberOpts(c.assignee||ME,true)}</select></div>
   <div class="f"><label>お品書き画像</label><div class="imgpick"><div class="thumb" id="cf-th" ${c.menuImg?`data-img="${c.menuImg}"`:''}></div><input type="file" accept="image/*" id="cf-img"></div></div>
   <div class="f"><label>メモ</label><textarea id="cf-note">${esc(c.note)}</textarea></div>
+  ${c.id?'':`<div class="f"><label>欲しいもの（まとめて入れられます。品名が空の行は無視します）</label><div id="cf-items">${irowHtml()}</div><button class="btn small" data-act="cfAddItem">＋ もう1つ</button></div>`}
   <div class="btns">${c.id?`<button class="btn danger" data-act="delCircle">削除</button>`:''}<button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="saveCircle">保存</button></div>`,{circleId:c.id});
 }
+function irowHtml(){
+  return `<div class="irow">
+   <input type="text" class="ir-name" placeholder="品名（例：新刊セット）">
+   <div class="ir3"><input type="number" inputmode="numeric" class="ir-price" placeholder="予定価格(1個)"><input type="number" inputmode="numeric" class="ir-qty" value="1" title="個数"><select class="ir-req" title="だれの分">${memberOpts(ME,false)}</select></div>
+   <div class="ir2"><select class="ir-pri">${Object.entries(PRI).map(([k,l])=>`<option value="${k}" ${k==='2'?'selected':''}>${l}</option>`).join('')}</select><select class="ir-comp">${Object.entries(COMP).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div>
+   <input type="text" class="ir-note" placeholder="妥協メモ（代わりに買うもの／上限金額など）">
+   <label class="hint" style="margin:0">画像（任意） <input type="file" accept="image/*" class="ir-img"></label>
+  </div>`}
 function circleDetail(c){
   V.hlCircle=c.id;
   const its=itemsOf(c.id);
@@ -831,7 +851,17 @@ document.addEventListener('click',async e=>{
     if(isNew||ch('#cf-name'))c.name=name;if(isNew||ch('#cf-space'))c.space=$('#cf-space').value.trim();if(isNew||ch('#cf-day'))c.day=$('#cf-day').value.trim();
     if(isNew||ch('#cf-x'))c.xid=$('#cf-x').value.trim();if(isNew||ch('#cf-as'))c.assignee=$('#cf-as').value;if(isNew||ch('#cf-note'))c.note=$('#cf-note').value.trim();
     const f=$('#cf-img').files[0];if(f){const key='m-'+c.id+'-'+Date.now();await imgPut(key,await shrink(f,1400,0.82));await imgDel(c.menuImg);c.menuImg=key;}
-    touch(c);save();closeSheet();render();if(isNew){circleDetail(c);toast('次に欲しいものを追加しましょう');}break;}
+    let added=0;
+    if(isNew)for(const r of document.querySelectorAll('#cf-items .irow')){const nm=r.querySelector('.ir-name').value.trim();if(!nm)continue;
+      const comp=r.querySelector('.ir-comp').value,note=r.querySelector('.ir-note').value.trim();
+      const it={id:uid(),circleId:c.id,status:'todo',name:nm,price:Number(r.querySelector('.ir-price').value)||0,qty:Math.max(1,Number(r.querySelector('.ir-qty').value)||1),
+        requester:r.querySelector('.ir-req').value,priority:Number(r.querySelector('.ir-pri').value),compromise:comp,compNote:note,compLimit:0};
+      if(comp==='upto'){const n=Number((note.normalize('NFKC').match(/\d[\d,]*/)||[''])[0].replace(/,/g,''));if(n){it.compLimit=n;it.compNote=note.replace(/上限|\d[\d,]*\s*円?|まで|以内/g,'').trim();}}
+      const f=r.querySelector('.ir-img').files[0];if(f){const key='i-'+it.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));it.img=key;}
+      touch(it);S.items.push(it);added++;}
+    touch(c);save();closeSheet();render();
+    if(isNew){if(added)toast(`サークルと欲しいもの${added}件を追加しました`);else{circleDetail(c);toast('次に欲しいものを追加しましょう');}}break;}
+  case 'cfAddItem':{$('#cf-items').insertAdjacentHTML('beforeend',irowHtml());const rs=document.querySelectorAll('#cf-items .ir-name');rs[rs.length-1].focus();break;}
   case 'delCircle':{const c=circle(sheetCtx.circleId);if(!await ask(`「${c.name}」と、その欲しいものを全部削除しますか？`))break;
     for(const i of itemsOf(c.id))await imgDel(i.img);await imgDel(c.menuImg);S.items=S.items.filter(i=>i.circleId!==c.id);S.circles=S.circles.filter(x=>x.id!==c.id);save();closeSheet();render();break;}
   case 'cstat':{const c=circle(id);const v=el.dataset.v;
