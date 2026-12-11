@@ -615,7 +615,7 @@ function payHtml(){
   <table class="t"><tr><th>名前</th><th style="text-align:right">使った額</th><th style="text-align:right">立て替えた</th><th style="text-align:right">立て替えてもらった</th></tr>
   ${per.map(p=>`<tr><td>${esc(p.m.name)}</td><td class="n">${yen(p.spent)}</td><td class="n">${yen(p.paid)}</td><td class="n">${yen(p.owe)}</td></tr>`).join('')}</table>
   <h2 class="sec">割り勘アプリへ</h2>
-  <p class="hint">立て替えを「支払い（払った人・金額・対象者）」の形で書き出します。割り勘アプリ側の読み込み機能は次の段階で作ります。</p>
+  <p class="hint">金額を入力した買った物を「払った人・金額・対象者」の形で書き出します。立て替えに加えて、自分の分を自分で買った物も家計簿用に入ります（金額未入力のものは入りません）。毎回全部まとめて書き出してかまいません。割り勘アプリ側で、登録済みのものは飛ばされ、金額などを直したものだけ「変更あり」になります。<br>メンバー名を割り勘アプリと同じにしておくと、貼り付けたときに名前の対応を選ぶ手間がなくなります（設定タブで変えられます）。</p>
   <div class="toolbar"><button class="btn small" data-act="payText">文章でコピー</button><button class="btn small primary" data-act="payTsv">割り勘アプリ用の文字列をコピー</button><button class="btn small" data-act="payJson">データ（JSON）をコピー</button><button class="btn small" data-act="payCsv">CSVを保存</button></div>`;
 }
 function payRecords(){
@@ -933,10 +933,13 @@ document.addEventListener('click',async e=>{
   case 'delMap':{const m=S.maps.find(x=>x.id===sheetCtx.mapId);if(!await ask(`地図「${m.label}」を削除しますか？（サークルは未配置に戻ります）`))break;
     for(const c of S.circles)if(c.mapId===m.id){c.mapId=null;c.x=c.y=null;}await imgDel(m.img);S.maps=S.maps.filter(x=>x.id!==m.id);V.mapId=null;save();closeSheet();render();break;}
   case 'payText':{const ds=debts();copy(ds.length?'【立て替え】\n'+ds.map(d=>`${mname(d.from)} → ${mname(d.to)} に ${yen(d.amount)}（${d.lines.join('、')}）`).join('\n'):'立て替えはありません');break;}
-  case 'payTsv':{const up=S.items.filter(unpriced).length;
-    const t='#割り勘一括登録 v1\n#イベント\t'+(S.event.name||'コミケ').replace(/[\t\n]/g,' ')+'\n#払った人\t金額\t対象者\tメモ\tID\t日付\n'+S.items.filter(i=>i.status==='bought'&&i.buyer&&i.requester&&i.buyer!==i.requester).map(i=>{const c=circle(i.circleId);
-      return [mname(i.buyer),itemTotal(i),mname(i.requester),`${c?(c.day?c.day+' ':'')+c.space+' '+c.name+' ':''}${i.name}${unpriced(i)?'（金額未入力・予定価格）':''}`,'ck-'+i.id,ymd(i.boughtAt||i.updatedAt||Date.now())].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')}).join('\n');
-    copy(t,up?`コピーしました（金額未入力が${up}件あります）`:'割り勘アプリ用の文字列をコピーしました');break;}
+  case 'payTsv':{
+    // 書き出すのは「実際に払った金額が入っている買った物」だけ（自分の分を自分で買った物も家計簿用に含める）。IDは品物ごとに固定
+    const rows=S.items.filter(i=>i.status==='bought'&&!unpriced(i)&&i.buyer&&i.requester);
+    const skipped=S.items.filter(i=>unpriced(i)&&i.buyer&&i.requester).length;
+    const t='#割り勘一括登録 v1\n#イベント\t'+(S.event.name||'コミケ').replace(/[\t\n]/g,' ')+'\n#払った人\t金額\t対象者\tメモ\tID\t日付\n'+rows.map(i=>{const c=circle(i.circleId);
+      return [mname(i.buyer),Number(i.actual)||0,mname(i.requester),`${c?(c.day?c.day+' ':'')+c.space+' '+c.name+' ':''}${i.name}`,'ck-'+i.id,ymd(i.boughtAt||i.updatedAt||Date.now())].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')}).join('\n');
+    copy(t,skipped?`${rows.length}件をコピーしました（金額未入力の${skipped}件は入れていません）`:`${rows.length}件をコピーしました`);break;}
   case 'payJson':copy(JSON.stringify({source:'comiket-shoplist',event:S.event.name,payments:payRecords()},null,1),'割り勘アプリ用のデータをコピーしました');break;
   case 'payCsv':download('立て替え.csv','﻿払った人,金額,対象者,メモ\n'+payRecords().map(r=>[r.payer,r.amount,r.participants.join('/'),r.memo].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv');break;
   case 'stAdd':$('#st-m').insertAdjacentHTML('beforeend',`<div class="mrow"><input type="text" placeholder="名前"><input class="bud" type="number" inputmode="numeric" placeholder="予算(円)"></div>`);break;
