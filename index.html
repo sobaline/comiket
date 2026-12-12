@@ -14,8 +14,8 @@
 :root{
   --bg:#f5f4f1; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e2e0dc;
   --accent:#2f5fd0; --accent-ink:#fff;
-  --s-todo:#9a9aa0; --s-going:#2f6fe0; --s-queue:#e0a000; --s-bought:#2e9d55; --s-soldout:#d14343; --s-skip:#b8b8bd;
-  --radius:14px; --pin-todo:#ff1f6b; --pin-p2:#8a3ffc; --pin-p3:#8a3ffc; --pin-p4:#6f7480;
+  --s-todo:#9a9aa0; --s-going:#4b5563; --s-queue:#f2c300; --s-bought:#2e9d55; --s-soldout:#d14343; --s-skip:#b8b8bd;
+  --radius:14px; --pin-todo:#e8202a; --pin-p2:#1f6fe5; --pin-p3:#8a3ffc; --pin-p4:#b48cff;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px;line-height:1.5}
@@ -59,13 +59,13 @@ main{padding:12px 12px}
 .c-name{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .c-meta{font-size:12px;color:var(--sub)}
 .pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff;background:var(--s-todo);white-space:nowrap}
-.pill.going{background:var(--s-going)} .pill.queue{background:var(--s-queue)} .pill.bought{background:var(--s-bought)} .pill.soldout{background:var(--s-soldout)} .pill.skip{background:var(--s-skip)} .pill.done{background:var(--s-bought)}
+.pill.going{background:var(--s-going)} .pill.queue{background:var(--s-queue);color:#1d1d1f} .pill.bought{background:var(--s-bought)} .pill.soldout{background:var(--s-soldout)} .pill.skip{background:var(--s-skip)} .pill.done{background:var(--s-bought)}
 .pill.p1{background:#c2185b} .pill.p2{background:#7b3fd1} .pill.p3{background:#9a7fc4} .pill.p4{background:#6f7480}
 .cstat{display:flex;gap:6px;padding:0 12px 10px}
 .cstat button{flex:1;padding:9px 0;border-radius:10px;border:1px solid var(--line);font-size:13px;font-weight:700;background:#fafafa}
 .cstat button.on.todo{background:var(--s-todo);color:#fff;border-color:transparent}
 .cstat button.on.going{background:var(--s-going);color:#fff;border-color:transparent}
-.cstat button.on.queue{background:var(--s-queue);color:#fff;border-color:transparent}
+.cstat button.on.queue{background:var(--s-queue);color:#1d1d1f;border-color:transparent}
 .item{display:flex;gap:10px;padding:10px 12px;border-top:1px solid var(--line);align-items:flex-start}
 .thumb{width:52px;height:52px;border-radius:8px;background:#eee center/cover no-repeat;flex:none;border:1px solid var(--line)}
 .item .body{flex:1;min-width:0}
@@ -105,8 +105,8 @@ main{padding:12px 12px}
 .mapinner img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
 .pin{position:absolute;transform:translate(-50%,-50%);padding:4px;pointer-events:auto;cursor:pointer}
 .pin .dot{width:13px;height:13px;border-radius:2px;background:transparent;border:2.5px solid var(--pin-todo);box-shadow:0 0 0 1px #fff,inset 0 0 0 1px #fff}
-.pin.todo.p2 .dot{border-color:var(--pin-p2)} .pin.todo.p3 .dot{border-color:var(--pin-p3);border-style:dashed} .pin.todo.p4 .dot{border-color:var(--pin-p4);border-style:dotted;border-width:3px}
-.pin.going .dot{border-color:var(--s-going)} .pin.queue .dot{border-color:var(--s-queue)} .pin.done .dot{border-color:var(--s-bought);border-width:2px;opacity:.6}
+.pin.p2 .dot{border-color:var(--pin-p2)} .pin.p3 .dot{border-color:var(--pin-p3)} .pin.p4 .dot{border-color:var(--pin-p4)}
+.pin.going .dot{border-style:dotted;border-width:3px} .pin.queue .dot{border-color:var(--s-queue);border-width:3px;box-shadow:0 0 0 1px #fff,0 0 0 2px rgba(0,0,0,.55),inset 0 0 0 1px rgba(0,0,0,.35)} .pin.done .dot{border-color:var(--s-bought);border-width:2px;opacity:.6}
 .pin .cnt{position:absolute;top:-6px;left:-6px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#1d1d1f;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;line-height:1}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:4px 0 6px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
@@ -136,7 +136,7 @@ html.lock,body.lock{overflow:hidden;overscroll-behavior:none;height:100%}
 .pin.multi .dot{width:16px;height:16px}
 .dk-same{display:flex;gap:6px;overflow-x:auto;padding:0 12px 10px;align-items:center}
 .sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--pin-todo);vertical-align:-1px}
-.sq.going{background:var(--s-going)}.sq.queue{background:var(--s-queue)}.sq.done{background:var(--s-bought)}
+.sq.going{background:var(--s-going)}.sq.todo{background:var(--pin-todo)}.sq.queue{background:var(--s-queue)}.sq.done{background:var(--s-bought)}
 .chip.on .sq{box-shadow:0 0 0 1.5px #fff}
 .placing .pin{touch-action:none}
 .placing .pin.dragging{z-index:9}.placing .pin.dragging .dot{transform:scale(1.4);box-shadow:0 0 0 1px #fff,0 0 0 4px rgba(47,95,208,.5),inset 0 0 0 1px #fff}
@@ -155,7 +155,7 @@ header.top.compact .stats{margin-top:4px}
 header.top.compact .stat{padding:2px 8px;display:flex;justify-content:space-between;align-items:baseline;gap:4px}
 header.top.compact .stat .v{font-size:14px;white-space:nowrap}
 header.top.compact .syncbar{margin-top:3px}
-.pin.hl .dot{box-shadow:0 0 0 1px #fff,0 0 0 3px rgba(255,45,85,.55),inset 0 0 0 1px #fff}
+.pin.hl .dot{box-shadow:0 0 0 1px #fff,0 0 0 4px rgba(0,0,0,.6),inset 0 0 0 1px #fff}
 .pop{position:absolute;transform:translate(-50%,calc(-100% - 12px));background:#fff;border-radius:10px;box-shadow:0 3px 12px rgba(0,0,0,.3);padding:7px 10px;font-size:13px;white-space:nowrap;z-index:5;display:flex;align-items:center;gap:8px}
 .pop b{font-size:14px}
 .pop .btn{padding:4px 10px;font-size:12px}
@@ -528,14 +528,14 @@ function mapHtml(){
   if(V.mapMode==='area')extra=`<div class="hint">地図をタップしてエリアの印（例：東A）を付けます。印を押すと消せます。</div>`;
   const sel=V.mapMode==='view'?circle(V.sel):null;
   const showDock=sel&&sel.mapId===m.id;
-  const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i class="dash" style="border-color:var(--pin-p3)"></i>余裕</span><span><i class="dot3" style="border-color:var(--pin-p4)"></i>期待値</span><span><i style="border-color:var(--s-going)"></i>向かってる</span><span><i style="border-color:var(--s-queue)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}</div>`;
+  const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i style="border-color:var(--pin-p3)"></i>余裕</span><span><i style="border-color:var(--pin-p4)"></i>期待値</span><span><i class="dot3" style="border-color:#555"></i>向かってる</span><span><i style="border-color:var(--s-queue);box-shadow:0 0 0 1px rgba(0,0,0,.5)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}</div>`;
   const ov=`<div class="mapov ${V.full?'full':''}"><button class="btn small" data-act="zoom" data-v="-1" aria-label="縮小">－</button><button class="btn small" data-act="zoom" data-v="1" aria-label="拡大">＋</button><button class="btn small primary" data-act="full">${V.full?'閉じる':'全画面'}</button></div>`;
   return row+extra+`<div class="mapzone">
    <div class="mapwrap ${V.full?'full':''} ${V.mapMode==='place'?'placing':''}" id="mapwrap"><div class="mapinner" id="mapinner" style="width:${(V.zooms[m.id]||1)*100}%">
      <img id="mapimg" data-img="${m.img}" alt="${esc(m.label)}">
      ${(m.areas||[]).map(a=>`<div class="area ${areaHl(a)?'hl':''}" style="left:${a.x*100}%;top:${a.y*100}%" data-act="area" data-id="${a.id}">${esc(a.label)}</div>`).join('')}
      ${pinGroups(m).map(g=>{const hl=g.some(c=>V.hlCircle===c.id||V.sel===c.id);const st=groupState(g);const x=g.reduce((a,c)=>a+c.x,0)/g.length,y=g.reduce((a,c)=>a+c.y,0)/g.length;
-       const ps=g.map(circlePri).filter(x=>x<9),pr=st==='todo'?'p'+(ps.length?Math.min(...ps):1):'';
+       const ps=g.map(circlePri).filter(x=>x<9),pr=(st==='todo'||st==='going')?'p'+(ps.length?Math.min(...ps):1):'';
        return `<div class="pin ${st} ${pr} ${hl?'hl':''} ${g.length>1?'multi':''}" style="left:${x*100}%;top:${y*100}%" data-act="pin" data-id="${g[0].id}" data-group="${g.map(c=>c.id).join(',')}"><div class="dot"></div>${g.length>1?`<span class="cnt">${g.length}</span>`:''}</div>`}).join('')}
    </div>${showDock?'<div class="dockspace"></div>':''}</div>
    ${legend}${ov}
