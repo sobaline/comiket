@@ -147,6 +147,16 @@ html.lock,body.lock{overflow:hidden;overscroll-behavior:none;height:100%}
 .irow{border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px;display:grid;gap:6px;background:#fafafa}
 .irow input[type=text],.irow input[type=number],.irow select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
 .ir3{display:grid;grid-template-columns:1.3fr .6fr 1fr;gap:6px}.ir2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.badge{position:absolute;margin:-6px 0 0 14px;background:#e8202a;color:#fff;font-size:10px;font-weight:800;border-radius:9px;padding:1px 5px}
+nav.tabs button .ic{position:relative}
+.cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ccard{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ccard.keep{border:2px solid #f2c300}.ccard.drop{opacity:.5}.ccard.done{opacity:.75}
+.cimg{aspect-ratio:3/4;background:#eee center/cover no-repeat;cursor:pointer}
+.cnote{font-size:12px;padding:4px 8px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cacts{display:flex;gap:6px;padding:8px;align-items:center}
+.cacts button{flex:1;padding:9px 0;border-radius:9px;border:1px solid var(--line);background:#fafafa;font-weight:800;font-size:15px}
+.cacts button.on{background:#1d1d1f;color:#fff}.cacts button.reg{flex:1.6;background:var(--accent);color:#fff;border-color:var(--accent);font-size:14px}
 .dk-links{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
 .dk-links a{text-decoration:none;color:inherit}
 .fullbar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:46;display:flex;gap:6px}
@@ -212,9 +222,9 @@ const IST={todo:'未購入',bought:'買えた',soldout:'売り切れ',skip:'見�
 /* ========= データ ========= */
 // S＝この端末で見えている状態 / SH＝サーバーで確認済みの状態（version付き）/ CUR＝どこまで差分を取ったか
 let S, SH={}, CUR=0, IMGQ=[], SYNCED=false;
-function blank(){return {version:2,event:{id:EID,name:''},days:null,members:[],maps:[],circles:[],items:[]}}
+function blank(){return {version:2,event:{id:EID,name:''},days:null,members:[],maps:[],circles:[],items:[],cands:[]}}
 function loadLocal(){try{const j=JSON.parse(lsGet(LS_EV)||'null');if(j&&j.S){S=j.S;SH=j.SH||{};CUR=j.CUR||0;IMGQ=j.IMGQ||[];SYNCED=!!j.SYNCED;return true}}catch(e){}S=blank();return false}
-const hadLocal=validEid?loadLocal():(S=blank(),false);
+const hadLocal=validEid?loadLocal():(S=blank(),false);S.cands=S.cands||[];
 let ME=lsGet(LS_ME)||'';
 let NOTES=[];try{NOTES=JSON.parse(lsGet(LS_NOTE)||'[]')||[]}catch(e){}
 let saveOk=true;
@@ -223,7 +233,7 @@ function save(){persist();updateSyncUI();scheduleSync(400);}
 function touch(o){o.updatedAt=Date.now();o.updatedBy=ME;}
 
 /* ========= 同期 ========= */
-const KINDS={member:'members',circle:'circles',item:'items',map:'maps'};
+const KINDS={member:'members',circle:'circles',item:'items',map:'maps',cand:'cands'};
 function canon(v){if(v===undefined)return 'null';if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v))return '['+v.map(canon).join(',')+']';
   return '{'+Object.keys(v).filter(k=>v[k]!==undefined&&v[k]!==null).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}'}
 const same=(a,b)=>canon(a)===canon(b);
@@ -350,7 +360,7 @@ async function flushImages(){if(flushing||!IMGQ.length)return;flushing=true;
   catch(e){}finally{flushing=false;persist();updateSyncUI()}}
 let prefetching=false;
 async function prefetchImages(){if(prefetching)return;prefetching=true;
-  try{const keys=[...S.maps.map(m=>m.img),...S.circles.map(c=>c.menuImg),...S.items.map(i=>i.img)].filter(Boolean);
+  try{const keys=[...S.maps.map(m=>m.img),...S.circles.map(c=>c.menuImg),...S.items.map(i=>i.img),...S.cands.filter(x=>x.owner===ME).map(x=>x.img)].filter(Boolean);
     for(const k of keys){if(!(await imgGetBlob(k))){const b=await imgFetch(k);if(b&&document.querySelector(`[data-img="${k}"]`))renderSoon()}}}finally{prefetching=false}}
 async function hydrateImgs(root){
   const els=(root||document).querySelectorAll('[data-img]');
@@ -419,6 +429,7 @@ function render(){
   if(V.tab==='list')body=listHtml(false);
   else if(V.tab==='map')body=mapHtml();
   else if(V.tab==='pay')body=payHtml();
+  else if(V.tab==='cand')body=candHtml();
   else body=settingsHtml();
   app.className='app'+(V.tab==='map'?' maptab':'');
   document.documentElement.classList.toggle('lock',V.tab==='map');document.body.classList.toggle('lock',V.tab==='map');
@@ -438,7 +449,7 @@ function render(){
   <main>${body}</main>
   ${V.tab==='list'?'<button class="fab" data-act="addCircle" aria-label="サークルを追加">＋</button>':''}
   <nav class="tabs"><div class="in">
-    ${[['list','📋','リスト'],['map','🗺️','地図'],['pay','💴','精算'],['set','⚙️','設定']].map(([k,ic,l])=>`<button data-tab="${k}" class="${V.tab===k?'on':''}"><span class="ic">${ic}</span>${l}</button>`).join('')}
+    ${[['list','📋','リスト'],['map','🗺️','地図'],['cand','🖼️','候補'],['pay','💴','精算'],['set','⚙️','設定']].map(([k,ic,l])=>`<button data-tab="${k}" class="${V.tab===k?'on':''}"><span class="ic">${ic}${k==='cand'&&myCands('new').length?`<b class="badge">${myCands('new').length}</b>`:''}</span>${l}</button>`).join('')}
   </div></nav>`;
   hydrateImgs(app);updateSyncUI();
   if(V.tab==='map')afterMap();
@@ -661,8 +672,8 @@ function ask(msg){return new Promise(res=>{const bg=document.createElement('div'
   bg.addEventListener('click',e=>{e.stopPropagation();if(e.target.closest('[data-yes]')){bg.remove();res(true);}else if(e.target.closest('[data-no]')||e.target===bg){bg.remove();res(false);}});document.body.appendChild(bg);});}
 const memberOpts=(sel,allowNone)=> (allowNone?`<option value="">未定</option>`:'')+S.members.map(m=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${esc(m.name)}</option>`).join('');
 
-function circleForm(c){
-  c=c||{};
+function circleForm(c,opt){
+  c=c||{};opt=opt||{};if(opt.menuImg)c={...c,menuImg:opt.menuImg,note:opt.note||''};
   sheet(`<h3>${c.id?'サークルを編集':'サークルを追加'}</h3>
   <div class="f"><label>サークル名</label><input type="text" id="cf-name" value="${esc(c.name)}"></div>
   <div class="f row"><div><label>スペース番号</label><input type="text" id="cf-space" placeholder="例：東A-12a" value="${esc(c.space)}"></div>
@@ -672,7 +683,34 @@ function circleForm(c){
   <div class="f"><label>お品書き画像</label><div class="imgpick"><div class="thumb" id="cf-th" ${c.menuImg?`data-img="${c.menuImg}"`:''}></div><input type="file" accept="image/*" id="cf-img"></div></div>
   <div class="f"><label>メモ</label><textarea id="cf-note">${esc(c.note)}</textarea></div>
   ${c.id?'':`<div class="f"><label>欲しいもの（まとめて入れられます。品名が空の行は無視します）</label><div id="cf-items">${irowHtml()}</div><button class="btn small" data-act="cfAddItem">＋ もう1つ</button></div>`}
-  <div class="btns">${c.id?`<button class="btn danger" data-act="delCircle">削除</button>`:''}<button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="saveCircle">保存</button></div>`,{circleId:c.id});
+  <div class="btns">${c.id?`<button class="btn danger" data-act="delCircle">削除</button>`:''}<button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="saveCircle">${opt.candId?'共有リストに登録':'保存'}</button></div>`,{circleId:c.id,candId:opt.candId,candImg:opt.menuImg});
+}
+/* ---- 候補（自分だけ）：画像をためて厳選 → 共有リストへ ---- */
+const CMARK={new:'未整理',keep:'残す',drop:'見送り',done:'登録済み'};
+function myCands(m){return S.cands.filter(x=>x.owner===ME&&(!m||(x.mark||'new')===m)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))}
+function candHtml(){
+  const f=V.candF||'new',list=myCands(f);
+  return `<div class="toolbar"><label class="btn primary small" style="cursor:pointer">＋ 画像をまとめて追加<input type="file" accept="image/*" multiple id="cand-add" style="display:none"></label>
+    ${myCands('new').length?`<button class="btn small" data-act="candSort">1枚ずつ厳選する</button>`:''}</div>
+  <p class="hint">ここはあなただけに表示されます（ほかのメンバーの画面には出ません）。お品書きのスクショなどをためておき、「残す」にしたものから共有リストに登録できます。</p>
+  <div class="seg" style="margin-bottom:10px">${Object.entries(CMARK).map(([k,l])=>`<button data-candf="${k}" class="${f===k?'on':''}">${l} ${myCands(k).length}</button>`).join('')}</div>
+  ${list.length?`<div class="cgrid">${list.map(candCard).join('')}</div>`:`<div class="empty">${f==='new'?'「＋ 画像をまとめて追加」から入れてください':'ありません'}</div>`}
+  ${f==='drop'&&list.length?`<button class="btn small danger" data-act="candPurge">見送りを全部削除</button>`:''}`;
+}
+function candCard(k){
+  const m=k.mark||'new',c=k.circleId&&circle(k.circleId);
+  return `<div class="ccard ${m}"><div class="cimg" data-img="${k.img}" data-act="candView" data-id="${k.id}"></div>
+   ${k.note?`<div class="cnote">${esc(k.note)}</div>`:''}
+   <div class="cacts">${m==='done'?`<span class="hint" style="margin:0">${c?esc((c.space||'')+' '+c.name):'登録済み'}</span>`:
+     `<button class="${m==='keep'?'on':''}" data-act="candMark" data-id="${k.id}" data-v="${m==='keep'?'new':'keep'}">★</button><button class="${m==='drop'?'on':''}" data-act="candMark" data-id="${k.id}" data-v="${m==='drop'?'new':'drop'}">×</button><button class="reg" data-act="candReg" data-id="${k.id}">登録</button>`}</div></div>`;
+}
+function candViewer(id,sorting){
+  const k=S.cands.find(x=>x.id===id);if(!k){closeSheet();return}
+  const rest=myCands('new').filter(x=>x.id!==id).length;
+  sheet(`<h3>${sorting?`厳選中（残り ${rest} 枚）`:'候補'}</h3><img class="big-img" data-img="${k.img}" alt="候補の画像">
+   <div class="f"><label>メモ（サークル名など。登録するときに引き継ぎます）</label><input type="text" id="cv-note" value="${esc(k.note||'')}"></div>
+   <div class="btns"><button class="btn" data-act="cvMark" data-id="${k.id}" data-v="drop" data-seq="${sorting?1:''}">× 見送り</button><button class="btn" data-act="cvMark" data-id="${k.id}" data-v="keep" data-seq="${sorting?1:''}">★ 残す</button><button class="btn primary" data-act="candReg" data-id="${k.id}">登録</button></div>
+   <div class="btns"><button class="btn danger" data-act="candDel" data-id="${k.id}">削除</button><button class="btn" data-act="close">閉じる</button></div>`,{candId:k.id});
 }
 function irowHtml(){
   return `<div class="irow">
@@ -819,6 +857,7 @@ document.addEventListener('click',async e=>{
   const so=e.target.closest('[data-sort]');if(so){V.sort=so.dataset.sort;render();return;}
   const fi=e.target.closest('[data-filter]');if(fi){V.filter=fi.dataset.filter;render();return;}
   const dy=e.target.closest('[data-day]');if(dy){V.day=dy.dataset.day;lsSet(LS_DAY,V.day);V.sel=null;V.placeId=null;render();return;}
+  const cf=e.target.closest('[data-candf]');if(cf){V.candF=cf.dataset.candf;render();return;}
   const mm=e.target.closest('[data-mapmode]');if(mm){V.mapMode=mm.dataset.mapmode;V.placeId=null;render();return;}
   const el=e.target.closest('[data-act]');if(!el)return;
   const a=el.dataset.act, id=el.dataset.id;
@@ -853,7 +892,9 @@ document.addEventListener('click',async e=>{
     if(!c){c={id:uid(),status:'todo',mapId:null,x:null,y:null};S.circles.push(c);}
     if(isNew||ch('#cf-name'))c.name=name;if(isNew||ch('#cf-space'))c.space=$('#cf-space').value.trim();if(isNew||ch('#cf-day'))c.day=$('#cf-day').value.trim();
     if(isNew||ch('#cf-x'))c.xid=$('#cf-x').value.trim();if(isNew||ch('#cf-as'))c.assignee=$('#cf-as').value;if(isNew||ch('#cf-note'))c.note=$('#cf-note').value.trim();
-    const f=$('#cf-img').files[0];if(f){const key='m-'+c.id+'-'+Date.now();await imgPut(key,await shrink(f,1400,0.82));await imgDel(c.menuImg);c.menuImg=key;}
+    const f=$('#cf-img').files[0];if(f){const key='m-'+c.id+'-'+Date.now();await imgPut(key,await shrink(f,1400,0.82));if(!sheetCtx.candImg)await imgDel(c.menuImg);c.menuImg=key;}
+    else if(isNew&&sheetCtx.candImg)c.menuImg=sheetCtx.candImg;
+    if(isNew&&sheetCtx.candId){const k=S.cands.find(x=>x.id===sheetCtx.candId);if(k){k.mark='done';k.circleId=c.id;touch(k);}}
     let added=0;
     if(isNew)for(const r of document.querySelectorAll('#cf-items .irow')){const nm=r.querySelector('.ir-name').value.trim();if(!nm)continue;
       const comp=r.querySelector('.ir-comp').value,note=r.querySelector('.ir-note').value.trim();
@@ -863,6 +904,7 @@ document.addEventListener('click',async e=>{
       const f=r.querySelector('.ir-img').files[0];if(f){const key='i-'+it.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));it.img=key;}
       touch(it);S.items.push(it);added++;}
     touch(c);save();closeSheet();render();
+    if(isNew&&sheetCtx.candId){toast(added?`共有リストに登録しました（欲しいもの${added}件）`:'共有リストに登録しました');break;}
     if(isNew){if(added)toast(`サークルと欲しいもの${added}件を追加しました`);else{circleDetail(c);toast('次に欲しいものを追加しましょう');}}break;}
   case 'cfAddItem':{$('#cf-items').insertAdjacentHTML('beforeend',irowHtml());const rs=document.querySelectorAll('#cf-items .ir-name');rs[rs.length-1].focus();break;}
   case 'delCircle':{const c=circle(sheetCtx.circleId);if(!await ask(`「${c.name}」と、その欲しいものを全部削除しますか？`))break;
@@ -910,6 +952,16 @@ document.addEventListener('click',async e=>{
   case 'areaSave':{const l=$('#ar-l').value.trim();if(!l)break;const m=curMap();(m.areas=m.areas||[]).push({id:uid(),label:l,x:sheetCtx.x,y:sheetCtx.y});save();closeSheet();render();break;}
   case 'zoom':{const m=curMap();if(!m)break;V.mapScroll=null;const z=V.zooms[m.id]||1;V.zooms[m.id]=Math.min(ZMAX,Math.max(ZMIN,z+(Number(el.dataset.v)>0?0.5:-0.5)));render();break;}
   case 'unplace':{const c=circle(id);c.mapId=null;c.x=c.y=null;touch(c);save();closeSheet();render();toast('地図から外しました');break;}
+  case 'candMark':{const k=S.cands.find(x=>x.id===id);if(!k)break;k.mark=el.dataset.v;touch(k);save();render();break;}
+  case 'candView':candViewer(id,false);break;
+  case 'candSort':{const n=myCands('new')[0];if(n)candViewer(n.id,true);break;}
+  case 'cvMark':{const k=S.cands.find(x=>x.id===id);if(!k)break;k.mark=el.dataset.v;const nt=$('#cv-note');if(nt&&nt.value.trim()!==(k.note||''))k.note=nt.value.trim();touch(k);save();render();
+    if(el.dataset.seq){const n=myCands('new')[0];if(n)candViewer(n.id,true);else{closeSheet();toast('全部厳選しました');V.candF='keep';render();}}else closeSheet();break;}
+  case 'candReg':{const k=S.cands.find(x=>x.id===id);if(!k)break;const nt=$('#cv-note');if(nt&&nt.value.trim()!==(k.note||'')){k.note=nt.value.trim();touch(k);save();}
+    const g=(k.note||'').normalize('NFKC'),sp=(g.match(/[東西南北][^\s　]*?\d+[ab]?/)||[''])[0];
+    circleForm(null,{menuImg:k.img,candId:k.id,note:''});if(sp)$('#cf-space').value=sp;if(k.note)$('#cf-name').value=k.note.replace(sp,'').trim();break;}
+  case 'candDel':{if(!await ask('この候補を削除しますか？'))break;S.cands=S.cands.filter(x=>x.id!==id);save();closeSheet();render();break;}
+  case 'candPurge':{if(!await ask(`見送りの候補 ${myCands('drop').length} 枚を削除しますか？`))break;const ids=new Set(myCands('drop').map(x=>x.id));S.cands=S.cands.filter(x=>!ids.has(x.id));save();render();break;}
   case 'dockClose':V.sel=null;render();break;
   case 'menuImg':{const c=circle(id);sheet(`<h3>お品書き：${esc(c.name)}</h3><img class="big-img" data-img="${c.menuImg}" alt="お品書き"><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
   case 'mapMenu':sheet(`<h3>地図のメニュー</h3><button class="btn block" style="margin-bottom:8px" data-act="addMap">＋ 地図を追加</button><button class="btn block" style="margin-bottom:8px" data-act="editMap">この地図の設定・削除</button><button class="btn block" style="margin-bottom:8px" data-act="toggleLeft">${V.onlyLeft?'完了したサークルも表示する':'残りだけ表示する'}</button><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;
@@ -957,6 +1009,9 @@ document.addEventListener('click',async e=>{
   }
 });
 document.addEventListener('change',async e=>{
+  if(e.target.id==='cand-add'){const fs=[...e.target.files];if(!fs.length)return;toast(`${fs.length}枚を取り込み中…`);
+    for(const f of fs){try{const id=uid(),key='c-'+id;await imgPut(key,await shrink(f,1400,0.82));const k={id,owner:ME,img:key,mark:'new',createdAt:Date.now()};touch(k);S.cands.push(k);}catch(err){}}
+    save();V.candF='new';render();toast(`${fs.length}枚を候補に追加しました`);return;}
   if(e.target.id==='cf-img'||e.target.id==='if-img'){const f=e.target.files[0];if(!f)return;const th=$(e.target.id==='cf-img'?'#cf-th':'#if-th');th.style.backgroundImage=`url("${URL.createObjectURL(f)}")`;}
 });
 render();
