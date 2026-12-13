@@ -171,6 +171,12 @@ nav.tabs button .ic{position:relative}
 .cacts{display:flex;gap:6px;padding:8px;align-items:center}
 .cacts button{flex:1;padding:9px 0;border-radius:9px;border:1px solid var(--line);background:#fafafa;font-weight:800;font-size:15px}
 .cacts button.on{background:#1d1d1f;color:#fff}.cacts button.reg{flex:1.6;background:var(--accent);color:#fff;border-color:var(--accent);font-size:14px}
+.reqs{display:flex;flex-wrap:wrap;gap:6px}
+.rq{display:inline-flex;align-items:center;cursor:pointer}
+.rq input{position:absolute;opacity:0;pointer-events:none}
+.rq span{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:600}
+.rq input:checked+span{background:var(--accent);color:#fff;border-color:var(--accent)}
+.rq input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 .dk-links{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
 .dk-links a{text-decoration:none;color:inherit}
 .fullbar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:46;display:flex;gap:6px}
@@ -217,6 +223,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
+const APP_VER='2026-12-13c';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -421,22 +428,30 @@ function remainingItems(){return S.items.filter(i=>i.status==='todo'&&inDay(circ
 function mapsForDay(){return S.maps.filter(x=>V.day==='all'||!x.day||x.day===V.day)}
 function circleDone(c){const its=itemsOf(c.id);return its.length>0&&its.every(i=>i.status!=='todo')}
 function cState(c){return circleDone(c)?'done':(c.status||'todo')}
-function spentBy(mid){return S.items.filter(i=>i.requester===mid&&i.status==='bought').reduce((a,i)=>a+itemTotal(i),0)}
+// ほしい人（複数可）。古いデータの requester も読める
+function reqs(i){return (i.requesters&&i.requesters.length)?i.requesters:(i.requester?[i.requester]:[])}
+function setReqs(i,ids){i.requesters=ids;i.requester=ids[0]||null}
+const reqNames=i=>reqs(i).map(mname);
+function shareOf(i,mid){const r=reqs(i);return r.includes(mid)?itemTotal(i)/r.length:0} // 何人かで欲しい物は均等に割る
+function spentBy(mid){return S.items.filter(i=>i.status==='bought').reduce((a,i)=>a+shareOf(i,mid),0)}
 function budgetLeft(mid){const m=member(mid);return (Number(m?.budget)||0)-spentBy(mid)}
 function totalBudgetLeft(){return S.members.reduce((a,m)=>a+budgetLeft(m.id),0)}
 function spaceKey(s){return String(s||'').normalize('NFKC').replace(/[\s-]/g,'')}
 function cmpSpace(a,b){return spaceKey(a.space).localeCompare(spaceKey(b.space),'ja',{numeric:true})}
 function circlePri(c){const its=itemsOf(c.id).filter(i=>i.status==='todo');return its.length?Math.min(...its.map(i=>Number(i.priority)||3)):9}
 function compText(i){
-  if(i.compromise==='alt')return '代わりに：'+(i.compNote||'（未記入）');
-  if(i.compromise==='upto')return '上限 '+yen(i.compLimit)+' まで可'+(i.compNote?'（'+i.compNote+'）':'');
-  return COMP[i.compromise||'none']+(i.compNote?'（'+i.compNote+'）':'');
+  // 妥協はメモだけ（前の版で選んだ「代わりに」「上限」も読めるようにしておく）
+  const n=(i.compNote||'').trim();
+  if(i.compromise==='alt'&&n)return '妥協：代わりに '+n;
+  if(i.compromise==='upto'&&i.compLimit)return '妥協：上限 '+yen(i.compLimit)+(n?' '+n:'');
+  return n?'妥協：'+n:'';
 }
 function debts(){ // requester が buyer にいくら払うか
   const m={};
-  for(const i of S.items){ if(i.status!=='bought'||!i.buyer||!i.requester||i.buyer===i.requester)continue;
-    const k=i.requester+'>'+i.buyer; (m[k]=m[k]||{from:i.requester,to:i.buyer,amount:0,lines:[]}); m[k].amount+=itemTotal(i);
-    const c=circle(i.circleId); m[k].lines.push((c?c.name+' ':'')+i.name);}
+  for(const i of S.items){ if(i.status!=='bought'||!i.buyer)continue;
+   for(const r of reqs(i)){ if(r===i.buyer)continue;
+    const k=r+'>'+i.buyer; (m[k]=m[k]||{from:r,to:i.buyer,amount:0,lines:[]}); m[k].amount+=shareOf(i,r);
+    const c=circle(i.circleId); m[k].lines.push((c?c.name+' ':'')+i.name+(reqs(i).length>1?`（${reqs(i).length}人で割り勘）`:''));}}
   return Object.values(m).sort((a,b)=>b.amount-a.amount);
 }
 
@@ -548,8 +563,8 @@ function itemRow(i,noThumb){
    ${noThumb===true?'':`<div class="thumb" ${i.img?`data-img="${i.img}"`:''} data-act="openItem" data-id="${i.id}"></div>`}
    <div class="body">
      <div><span class="pill p${i.priority||3}">${PRI[i.priority||3]}</span> <span class="nm" data-act="openItem" data-id="${i.id}">${esc(i.name||'(品名なし)')}</span></div>
-     <div class="sm">${yen(planned(i))}${(Number(i.qty)||1)>1?'（'+i.qty+'個）':''}・${esc(mname(i.requester))}の分</div>
-     <div class="comp ${i.status==='soldout'&&i.compromise!=='none'?'alert':''}">${esc(comp)}</div>
+     <div class="sm">${yen(planned(i))}${(Number(i.qty)||1)>1?'（'+i.qty+'個）':''}・${esc(reqNames(i).join('・')||'未定')}の分${reqs(i).length>1?'（'+reqs(i).length+'人）':''}</div>
+     ${comp?`<div class="comp ${i.status==='soldout'?'alert':''}">${esc(comp)}</div>`:''}
      ${todo?`<div class="acts big"><button class="buy" data-act="buy" data-id="${i.id}">買えた</button><button class="so" data-act="soldout" data-id="${i.id}">売り切れ</button><button data-act="skip" data-id="${i.id}">見送り</button></div>`
        :`<div class="acts"><span class="pill ${i.status}">${IST[i.status]}</span>${i.status==='bought'?`<span class="sm ${unpriced(i)?'unpriced':''}">${unpriced(i)?'金額未入力（予定 '+yen(planned(i))+' で仮計算）':yen(i.actual)}・${esc(mname(i.buyer))}が支払い</span><button data-act="editBuy" data-id="${i.id}">${unpriced(i)?'金額を入れる':'金額・払った人'}</button>`:''}<button data-act="undo" data-id="${i.id}">戻す</button></div>`}
    </div></div>`;
@@ -656,8 +671,8 @@ function afterMap(){
 /* ---- 精算 ---- */
 function payHtml(){
   const ds=debts();
-  const per=S.members.map(m=>{const paid=S.items.filter(i=>i.status==='bought'&&i.buyer===m.id&&i.requester!==m.id).reduce((a,i)=>a+itemTotal(i),0);
-    const owe=S.items.filter(i=>i.status==='bought'&&i.requester===m.id&&i.buyer&&i.buyer!==m.id).reduce((a,i)=>a+itemTotal(i),0);
+  const per=S.members.map(m=>{const paid=S.items.filter(i=>i.status==='bought'&&i.buyer===m.id).reduce((a,i)=>a+reqs(i).filter(r=>r!==m.id).reduce((x,r)=>x+shareOf(i,r),0),0);
+    const owe=S.items.filter(i=>i.status==='bought'&&i.buyer&&i.buyer!==m.id).reduce((a,i)=>a+shareOf(i,m.id),0);
     return {m,paid,owe,spent:spentBy(m.id)}});
   const up=S.items.filter(unpriced);
   return `${up.length?`<div class="card" style="padding:10px 12px;border-color:#f0c36d;background:#fff8e6"><b class="unpriced">金額未入力 ${up.length}件</b><div class="hint" style="margin:2px 0 6px">予定価格で仮に計算しています。あとで入れてください。</div>
@@ -673,8 +688,8 @@ function payHtml(){
   <div class="toolbar"><button class="btn small" data-act="payText">文章でコピー</button><button class="btn small primary" data-act="payTsv">割り勘アプリ用の文字列をコピー</button><button class="btn small" data-act="payJson">データ（JSON）をコピー</button><button class="btn small" data-act="payCsv">CSVを保存</button></div>`;
 }
 function payRecords(){
-  return S.items.filter(i=>i.status==='bought'&&i.buyer&&i.requester&&i.buyer!==i.requester).map(i=>{const c=circle(i.circleId);
-    return {payer:mname(i.buyer),amount:itemTotal(i),participants:[mname(i.requester)],memo:`${c?c.space+' '+c.name+' ':''}${i.name}`}});
+  return S.items.filter(i=>i.status==='bought'&&i.buyer&&reqs(i).some(r=>r!==i.buyer)).map(i=>{const c=circle(i.circleId);
+    return {payer:mname(i.buyer),amount:itemTotal(i),participants:reqNames(i),memo:`${c?c.space+' '+c.name+' ':''}${i.name}`}});
 }
 
 /* ---- 設定 ---- */
@@ -694,6 +709,7 @@ function settingsHtml(){
   <div class="toolbar"><button class="btn small" data-act="retry">今すぐ同期</button></div>
   <h2 class="sec">バックアップ</h2>
   <div class="toolbar"><button class="btn small" data-act="export">書き出す（画像なし）</button></div>
+  <p class="hint">アプリのバージョン：${APP_VER}</p>
   <h2 class="sec">この端末から外す</h2>
   <p class="hint">この端末に保存したデータだけを消します。サーバーのデータとほかのメンバーには影響しません。URLを開けばまた読み込めます。</p>
   <button class="btn small danger" data-act="leave">この端末から外す</button>`;
@@ -761,12 +777,14 @@ function candViewer(id,sorting){
    <div class="btns">${sorting?`<button class="btn" data-act="cvSkip" data-id="${k.id}">あとで</button>`:''}${k.mark==='done'?'':`<button class="btn primary" data-act="candReg" data-id="${k.id}">登録</button>`}</div>
    <div class="btns"><button class="btn danger" data-act="candDel" data-id="${k.id}">削除</button><button class="btn" data-act="close">閉じる</button></div>`,{candId:k.id,skip:sheetCtx&&sheetCtx.skip||[]});
 }
+const reqChips=(cls,sel)=>`<div class="reqs ${cls}">${S.members.map(m=>`<label class="rq"><input type="checkbox" value="${m.id}" ${sel.includes(m.id)?'checked':''}><span>${esc(m.name)}</span></label>`).join('')}</div>`;
+const readReqs=box=>[...box.querySelectorAll('input:checked')].map(x=>x.value);
 function irowHtml(){
   return `<div class="irow">
    <input type="text" class="ir-name" placeholder="品名（例：新刊セット）">
-   <div class="ir3"><input type="number" inputmode="numeric" class="ir-price" placeholder="予定価格(1個)"><input type="number" inputmode="numeric" class="ir-qty" value="1" title="個数"><select class="ir-req" title="だれの分">${memberOpts(ME,false)}</select></div>
-   <div class="ir2"><select class="ir-pri">${Object.entries(PRI).map(([k,l])=>`<option value="${k}" ${k==='2'?'selected':''}>${l}</option>`).join('')}</select><select class="ir-comp">${Object.entries(COMP).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div>
-   <input type="text" class="ir-note" placeholder="妥協メモ（代わりに買うもの／上限金額など）">
+   <div class="ir3"><input type="number" inputmode="numeric" class="ir-price" placeholder="予定価格(1個)"><input type="number" inputmode="numeric" class="ir-qty" value="1" title="個数"><select class="ir-pri">${Object.entries(PRI).map(([k,l])=>`<option value="${k}" ${k==='2'?'selected':''}>${l}</option>`).join('')}</select></div>
+   <div class="hint" style="margin:0">ほしい人（複数選べます）</div>${reqChips('ir-reqs',[ME])}
+   <input type="text" class="ir-note" placeholder="妥協メモ（例：売り切れなら既刊でOK／2,000円まで）">
    <label class="hint" style="margin:0">画像（任意） <input type="file" accept="image/*" class="ir-img"></label>
   </div>`}
 function circleDetail(c){
@@ -784,25 +802,23 @@ function circleDetail(c){
   <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`,{circleId:c.id});
 }
 function itemForm(i,circleId){
-  i=i||{priority:2,compromise:'none',qty:1,requester:ME};
+  i=i||{priority:2,qty:1,requesters:[ME]};
   sheet(`<h3>${i.id?'欲しいものを編集':'欲しいものを追加'}</h3>
   <div class="f"><label>品名</label><input type="text" id="if-name" value="${esc(i.name)}"></div>
   <div class="f"><label>画像</label><div class="imgpick"><div class="thumb" id="if-th" ${i.img?`data-img="${i.img}"`:''}></div><input type="file" accept="image/*" id="if-img"></div></div>
   <div class="f row"><div><label>予定価格（1個）</label><input type="number" inputmode="numeric" id="if-price" value="${esc(i.price)}"></div><div><label>個数</label><input type="number" inputmode="numeric" id="if-qty" value="${esc(i.qty||1)}"></div></div>
-  <div class="f row"><div><label>だれの分</label><select id="if-req">${memberOpts(i.requester,false)}</select></div>
-    <div><label>優先度</label><select id="if-pri">${Object.entries(PRI).map(([k,l])=>`<option value="${k}" ${String(i.priority)===k?'selected':''}>${l}</option>`).join('')}</select></div></div>
-  <div class="f"><label>妥協ライン</label><select id="if-comp">${Object.entries(COMP).map(([k,l])=>`<option value="${k}" ${i.compromise===k?'selected':''}>${l}</option>`).join('')}</select></div>
-  <div class="f" id="if-limit-w" style="${i.compromise==='upto'?'':'display:none'}"><label>上限金額</label><input type="number" inputmode="numeric" id="if-limit" value="${esc(i.compLimit)}"></div>
-  <div class="f"><label id="if-note-l">${i.compromise==='alt'?'代わりに買うもの':'妥協についてのメモ'}</label><input type="text" id="if-note" value="${esc(i.compNote)}"></div>
+  <div class="f"><label>優先度</label><select id="if-pri">${Object.entries(PRI).map(([k,l])=>`<option value="${k}" ${String(i.priority)===k?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="f"><label>ほしい人（複数選べます。何人かで選んだ場合、金額は均等に割ります）</label>${reqChips('if-reqs',reqs(i))}</div>
+  <div class="f"><label>妥協メモ</label><input type="text" id="if-note" placeholder="例：売り切れなら既刊でOK／2,000円まで" value="${esc(compText(i).replace(/^妥協：/,''))}"></div>
   <div class="btns">${i.id?`<button class="btn danger" data-act="delItem">削除</button>`:''}<button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="saveItem">保存</button></div>`,{itemId:i.id,circleId:circleId||i.circleId});
-  const cs=$('#if-comp');cs.onchange=()=>{$('#if-limit-w').style.display=cs.value==='upto'?'':'none';$('#if-note-l').textContent=cs.value==='alt'?'代わりに買うもの':'妥協についてのメモ';};
+  sheetCtx.origReqs=reqs(i).slice().sort().join(',');
 }
 function buyForm(i){
   sheet(`<h3>買えた：${esc(i.name)}</h3>
   <div class="f"><label>実際の金額（合計）</label><input type="number" inputmode="numeric" id="bf-amt" placeholder="予定 ${planned(i)}円" value="${unpriced(i)?'':esc(i.actual)}"></div>
   <p class="hint" style="margin-top:-6px">予定どおりなら <button class="btn small" data-act="bfPlanned">${yen(planned(i))} を入れる</button></p>
   <div class="f"><label>払った人</label><select id="bf-buyer">${memberOpts(i.buyer||ME,false)}</select></div>
-  <p class="hint">${esc(mname(i.requester))}の分です。払った人が違えば立て替えとして記録されます。</p>
+  <p class="hint">${esc(reqNames(i).join('・'))}の分です${reqs(i).length>1?`（${reqs(i).length}人で均等に割ります）`:''}。払った人が違えば立て替えとして記録されます。</p>
   <div class="btns"><button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="buySave">記録する</button></div>`,{itemId:i.id});
 }
 function mapForm(m){
@@ -946,10 +962,9 @@ document.addEventListener('click',async e=>{
     if(isNew&&sheetCtx.candId){const k=S.cands.find(x=>x.id===sheetCtx.candId);if(k){k.mark='done';k.circleId=c.id;touch(k);}}
     let added=0;
     if(isNew)for(const r of document.querySelectorAll('#cf-items .irow')){const nm=r.querySelector('.ir-name').value.trim();if(!nm)continue;
-      const comp=r.querySelector('.ir-comp').value,note=r.querySelector('.ir-note').value.trim();
+      const note=r.querySelector('.ir-note').value.trim();let rq=readReqs(r.querySelector('.ir-reqs'));if(!rq.length)rq=[ME];
       const it={id:uid(),circleId:c.id,status:'todo',name:nm,price:Number(r.querySelector('.ir-price').value)||0,qty:Math.max(1,Number(r.querySelector('.ir-qty').value)||1),
-        requester:r.querySelector('.ir-req').value,priority:Number(r.querySelector('.ir-pri').value),compromise:comp,compNote:note,compLimit:0};
-      if(comp==='upto'){const n=Number((note.normalize('NFKC').match(/\d[\d,]*/)||[''])[0].replace(/,/g,''));if(n){it.compLimit=n;it.compNote=note.replace(/上限|\d[\d,]*\s*円?|まで|以内/g,'').trim();}}
+        priority:Number(r.querySelector('.ir-pri').value),compNote:note};setReqs(it,rq);
       const f=r.querySelector('.ir-img').files[0];if(f){const key='i-'+it.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));it.img=key;}
       touch(it);S.items.push(it);added++;}
     touch(c);save();closeSheet();render();
@@ -969,8 +984,8 @@ document.addEventListener('click',async e=>{
     let i=sheetCtx.itemId?S.items.find(x=>x.id===sheetCtx.itemId):null;const isNew=!i;
     if(!i){i={id:uid(),circleId:sheetCtx.circleId,status:'todo'};S.items.push(i);}
     const F=(sel,fn)=>{if(isNew||ch(sel))fn($(sel).value)};
-    F('#if-name',v=>i.name=v.trim());F('#if-price',v=>i.price=Number(v)||0);F('#if-qty',v=>i.qty=Math.max(1,Number(v)||1));F('#if-req',v=>i.requester=v);
-    F('#if-pri',v=>i.priority=Number(v));F('#if-comp',v=>i.compromise=v);F('#if-limit',v=>i.compLimit=Number(v)||0);F('#if-note',v=>i.compNote=v.trim());
+    F('#if-name',v=>i.name=v.trim());F('#if-price',v=>i.price=Number(v)||0);F('#if-qty',v=>i.qty=Math.max(1,Number(v)||1));{let rq=readReqs($('.if-reqs'));if(!rq.length)rq=[ME];if(isNew||rq.slice().sort().join(',')!==sheetCtx.origReqs)setReqs(i,rq);}
+    F('#if-pri',v=>i.priority=Number(v));F('#if-note',v=>{i.compNote=v.trim();delete i.compromise;delete i.compLimit;});
     const f=$('#if-img').files[0];if(f){const key='i-'+i.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));await imgDel(i.img);i.img=key;}
     touch(i);save();const cid=i.circleId;closeSheet();render();if(V.tab!=='map')circleDetail(circle(cid));break;}
   case 'delItem':{const i=S.items.find(x=>x.id===sheetCtx.itemId);if(!await ask('この欲しいものを削除しますか？'))break;await imgDel(i.img);S.items=S.items.filter(x=>x.id!==i.id);save();closeSheet();render();if(V.tab!=='map')circleDetail(circle(i.circleId));break;}
@@ -982,8 +997,8 @@ document.addEventListener('click',async e=>{
     const wasBought=i.status==='bought';if(!wasBought)i.boughtAt=Date.now();i.status='bought';const v=$('#bf-amt').value.trim();
     if(!wasBought||ch('#bf-amt'))i.actual=v===''?null:Number(v);if(!wasBought||ch('#bf-buyer'))i.buyer=$('#bf-buyer').value;touch(i);save();closeSheet();render();toast('記録しました');break;}
   case 'soldout':{const o=snap(it);it.status='soldout';touch(it);save();render();
-    if(it.compromise&&it.compromise!=='none')sheet(`<h3>売り切れ：${esc(it.name)}</h3><p style="font-size:16px;font-weight:700;color:var(--s-soldout)">${esc(compText(it))}</p><div class="btns"><button class="btn block" data-act="close">わかった</button></div>`);
-    else toast('売り切れ（妥協なし）',undoTo(it,o));break;}
+    if(compText(it))sheet(`<h3>売り切れ：${esc(it.name)}</h3><p style="font-size:16px;font-weight:700;color:var(--s-soldout)">${esc(compText(it))}</p><div class="btns"><button class="btn block" data-act="close">わかった</button></div>`);
+    else toast('売り切れにしました',undoTo(it,o));break;}
   case 'skip':{const o=snap(it);it.status='skip';touch(it);save();render();toast('見送りにしました',undoTo(it,o));break;}
   case 'undo':it.status='todo';it.actual=null;it.buyer=null;touch(it);save();closeSheet();render();break;
   case 'line':copy(lineText(),'LINE用の文面をコピーしました');break;
@@ -1040,10 +1055,10 @@ document.addEventListener('click',async e=>{
   case 'payText':{const ds=debts();copy(ds.length?'【立て替え】\n'+ds.map(d=>`${mname(d.from)} → ${mname(d.to)} に ${yen(d.amount)}（${d.lines.join('、')}）`).join('\n'):'立て替えはありません');break;}
   case 'payTsv':{
     // 書き出すのは「実際に払った金額が入っている買った物」だけ（自分の分を自分で買った物も家計簿用に含める）。IDは品物ごとに固定
-    const rows=S.items.filter(i=>i.status==='bought'&&!unpriced(i)&&i.buyer&&i.requester);
-    const skipped=S.items.filter(i=>unpriced(i)&&i.buyer&&i.requester).length;
+    const rows=S.items.filter(i=>i.status==='bought'&&!unpriced(i)&&i.buyer&&reqs(i).length);
+    const skipped=S.items.filter(i=>unpriced(i)&&i.buyer&&reqs(i).length).length;
     const t='#割り勘一括登録 v1\n#イベント\t'+(S.event.name||'コミケ').replace(/[\t\n]/g,' ')+'\n#払った人\t金額\t対象者\tメモ\tID\t日付\n'+rows.map(i=>{const c=circle(i.circleId);
-      return [mname(i.buyer),Number(i.actual)||0,mname(i.requester),`${c?(c.day?c.day+' ':'')+c.space+' '+c.name+' ':''}${i.name}`,'ck-'+i.id,ymd(i.boughtAt||i.updatedAt||Date.now())].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')}).join('\n');
+      return [mname(i.buyer),Number(i.actual)||0,reqNames(i).join('/'),`${c?(c.day?c.day+' ':'')+c.space+' '+c.name+' ':''}${i.name}`,'ck-'+i.id,ymd(i.boughtAt||i.updatedAt||Date.now())].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')}).join('\n');
     copy(t,skipped?`${rows.length}件をコピーしました（金額未入力の${skipped}件は入れていません）`:`${rows.length}件をコピーしました`);break;}
   case 'payJson':copy(JSON.stringify({source:'comiket-shoplist',event:S.event.name,payments:payRecords()},null,1),'割り勘アプリ用のデータをコピーしました');break;
   case 'payCsv':download('立て替え.csv','﻿払った人,金額,対象者,メモ\n'+payRecords().map(r=>[r.payer,r.amount,r.participants.join('/'),r.memo].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv');break;
