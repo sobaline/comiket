@@ -132,6 +132,15 @@ html.lock,body.lock{overflow:hidden;overscroll-behavior:none;height:100%}
 .dock.full{position:fixed;z-index:48;max-height:55dvh;padding-bottom:env(safe-area-inset-bottom)}
 .dk-head{display:flex;align-items:flex-start;gap:8px;padding:12px 12px 8px;position:sticky;top:0;background:#fff;z-index:1}
 .dk-head > div{flex:1}
+.dk-body{display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);gap:10px;padding:0 10px 10px;align-items:start}
+.dk-img{position:sticky;top:66px;height:min(40vh,440px);border-radius:10px;border:1px solid var(--line);background:#f3f3f3 center/contain no-repeat;cursor:zoom-in}
+.dk-zoom{position:absolute;left:6px;bottom:6px;font-size:11px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:2px 8px}
+.dk-right{min-width:0}
+.dk-right .dk-cstat{padding:0 0 4px;gap:4px}
+.dk-right .dk-cstat button{padding:9px 0;font-size:13px;white-space:nowrap}
+.dk-right .item{padding:8px 0}
+.dk-right .item .acts.big{gap:4px;grid-template-columns:1.3fr 1fr 1fr}.dk-right .item .acts.big button{font-size:13px;padding:12px 0;white-space:nowrap;letter-spacing:-.02em}
+.dk-noimg{font-size:12px;color:var(--sub);padding:4px 12px 10px}
 .dk-x{font-size:24px;line-height:1;width:40px;height:40px;border-radius:50%;background:#f0f0f0;flex:none}
 .pin.multi{z-index:2}.pin.hl{z-index:3}
 .pin.multi .dot{width:16px;height:16px}
@@ -532,11 +541,11 @@ function circleCard(c,doneTab){
    ${its.map(i=>itemRow(i)).join('')||`<div class="item"><div class="sm">欲しいものが未登録です。サークルを開いて追加してください。</div></div>`}
   </div>`;
 }
-function itemRow(i){
+function itemRow(i,noThumb){
   const todo=i.status==='todo';
   const comp=compText(i);
   return `<div class="item ${todo?'':'dim'}">
-   <div class="thumb" ${i.img?`data-img="${i.img}"`:''} data-act="openItem" data-id="${i.id}"></div>
+   ${noThumb===true?'':`<div class="thumb" ${i.img?`data-img="${i.img}"`:''} data-act="openItem" data-id="${i.id}"></div>`}
    <div class="body">
      <div><span class="pill p${i.priority||3}">${PRI[i.priority||3]}</span> <span class="nm" data-act="openItem" data-id="${i.id}">${esc(i.name||'(品名なし)')}</span></div>
      <div class="sm">${yen(planned(i))}${(Number(i.qty)||1)>1?'（'+i.qty+'個）':''}・${esc(mname(i.requester))}の分</div>
@@ -597,9 +606,16 @@ function dockHtml(c){
      <button class="dk-x" data-act="dockClose" aria-label="閉じる">×</button></div>
    ${((V.groupOf||{})[c.id]||[]).length>1?`<div class="dk-same"><span class="hint" style="margin:0;white-space:nowrap;flex:none">同じ場所</span>${V.groupOf[c.id].map(id=>{const o=circle(id);return `<button class="chip ${id===c.id?'on':''}" data-act="selCircle" data-id="${id}"><i class="sq ${cState(o)}"></i>${esc(o.space||'―')} ${esc(o.name)}</button>`}).join('')}</div>`:''}
    ${(c.status==='queue'||c.status==='going')&&c.statusBy&&c.statusBy!==ME&&cState(c)!=='done'?`<div class="dk-warn">${esc(mname(c.statusBy))}が${CST[c.status]}（${hhmm(c.statusAt)}）</div>`:''}
+   ${c.menuImg?`<div class="dk-body">
+     <div class="dk-img" data-img="${c.menuImg}" data-act="menuImg" data-id="${c.id}"><span class="dk-zoom">タップで拡大</span></div>
+     <div class="dk-right">
+   ${cState(c)==='done'?'':`<div class="cstat dk-cstat">${Object.entries({todo:'未着手',going:'向かう',queue:'並ぶ'}).map(([k,l])=>`<button class="${k} ${c.status===k?'on':''}" data-act="cstat" data-id="${c.id}" data-v="${k}">${l}</button>`).join('')}</div>`}
+     ${its.map(i=>itemRow(i,true)).join('')||'<div class="item"><div class="sm">欲しいものがまだありません</div></div>'}
+     </div></div>`:`
    ${cState(c)==='done'?'':`<div class="cstat">${Object.entries(CST).map(([k,l])=>`<button class="${k} ${c.status===k?'on':''}" data-act="cstat" data-id="${c.id}" data-v="${k}">${l}</button>`).join('')}</div>`}
-   <div class="dk-links">${xurl?`<a class="btn small" href="${xurl}" target="_blank" rel="noopener">X ${esc(c.xid)}</a>`:''}${c.menuImg?`<button class="btn small" data-act="menuImg" data-id="${c.id}">お品書き</button>`:''}<button class="btn small" data-act="addItem" data-id="${c.id}">＋ 欲しいもの</button><button class="btn small" data-act="editCircle" data-id="${c.id}">編集</button></div>
-   ${its.map(itemRow).join('')||'<div class="item"><div class="sm">欲しいものがまだありません</div></div>'}
+     ${its.map(i=>itemRow(i,true)).join('')||'<div class="item"><div class="sm">欲しいものがまだありません</div></div>'}
+     <div class="dk-noimg">お品書きの画像がありません。「編集」から追加すると、ここに大きく表示されます。</div>`}
+   <div class="dk-links">${xurl?`<a class="btn small" href="${xurl}" target="_blank" rel="noopener">X ${esc(c.xid)}</a>`:''}<button class="btn small" data-act="addItem" data-id="${c.id}">＋ 欲しいもの</button><button class="btn small" data-act="editCircle" data-id="${c.id}">編集</button></div>
   </div>`;
 }
 function areaHl(a){const c=circle(V.hlCircle);if(!c||c.mapId)return false;return a.label&&spaceKey(c.space).startsWith(spaceKey(a.label));}
