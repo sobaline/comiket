@@ -103,6 +103,7 @@ main{padding:12px 12px}
 .mapwrap{position:absolute;inset:0;overflow:auto;background:#ddd;border-radius:12px;border:1px solid var(--line);overscroll-behavior:contain;touch-action:pan-x pan-y}
 .mapinner{position:relative;transform-origin:0 0}
 .mapinner img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+.mapinner[style*=aspect-ratio] img{position:absolute;inset:0;height:100%}
 .pin{position:absolute;transform:translate(-50%,-50%);padding:4px;pointer-events:auto;cursor:pointer}
 .pin .dot{width:13px;height:13px;border-radius:2px;background:transparent;border:2.5px solid var(--pin-todo);box-shadow:0 0 0 1px #fff,inset 0 0 0 1px #fff}
 .pin.p2 .dot{border-color:var(--pin-p2)} .pin.p3 .dot{border-color:var(--pin-p3)} .pin.p4 .dot{border-color:var(--pin-p4)}
@@ -126,7 +127,7 @@ html.lock,body.lock{overflow:hidden;overscroll-behavior:none;height:100%}
 .mapleg.full{position:fixed;top:calc(10px + env(safe-area-inset-top));z-index:47}
 .mapleg i{display:inline-block;width:13px;height:13px;border-radius:2px;margin-right:3px;vertical-align:-1px;border:2.5px solid}
 .mapleg i.dash{border-style:dashed}.mapleg i.dot3{border-style:dotted;border-width:3px}
-.dockspace{height:50vh}
+.dockspace{height:45vh}
 .dock{position:absolute;left:0;right:0;bottom:0;z-index:6;max-height:56%;overflow:auto;overscroll-behavior:contain;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.25)}
 .dock.full{position:fixed;z-index:48;max-height:55dvh;padding-bottom:env(safe-area-inset-bottom)}
 .dk-head{display:flex;align-items:flex-start;gap:8px;padding:12px 12px 8px;position:sticky;top:0;background:#fff;z-index:1}
@@ -309,8 +310,25 @@ async function sync(){
     if(retry||syncAgain){syncAgain=false;scheduleSync(300)}}
 }
 function settingsDirty(){return V.tab==='set'&&[...document.querySelectorAll('#app input')].some(x=>x.dataset.orig!==undefined?x.value!==x.dataset.orig:(x.closest('#st-m')&&x.value!==''))}
-function renderSoon(){const a=document.activeElement;if(settingsDirty()){needRender=true;return}if(DRAG||(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){needRender=true;return}needRender=false;render()}
-document.addEventListener('focusout',()=>{if(needRender)setTimeout(renderSoon,50)});
+function sheetBusy(){const bg=$('#sheetbg');if(!bg)return false;const a=document.activeElement;return (a&&bg.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))||formDirty()}
+function renderSoon(){const a=document.activeElement;
+  // 別のアプリを見ている間・入力画面で入力中は描き直さない（戻ったときに入力欄がずれる原因になる）
+  if(document.visibilityState==='hidden'||sheetBusy()||settingsDirty()){needRender=true;return}if(DRAG||(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){needRender=true;return}needRender=false;render()}
+document.addEventListener('focusout',()=>{if(needRender&&document.visibilityState==='visible')setTimeout(renderSoon,300)});
+// 別のアプリ（Xなど）へ行って戻ったとき、入力していた欄・カーソル位置・入力画面のスクロールを元に戻す
+let savedFocus=null;
+function fieldRef(el){const root=el.closest('#sheetbg')?'#sheetbg':'#app';const list=[...document.querySelectorAll(root+' input,'+root+' textarea,'+root+' select')];return {root,id:el.id||null,idx:list.indexOf(el)}}
+function fieldGet(r){if(r.id){const e=document.getElementById(r.id);if(e)return e}const list=[...document.querySelectorAll(r.root+' input,'+r.root+' textarea,'+r.root+' select')];return list[r.idx]||null}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'){const a=document.activeElement;const sh=$('#sheetbg .sheet');
+    savedFocus=(a&&/INPUT|TEXTAREA/.test(a.tagName)&&a.type!=='file')?{ref:fieldRef(a),s:a.selectionStart,e:a.selectionEnd,scroll:sh?sh.scrollTop:null,sheet:!!sh}:null;return}
+  const f=savedFocus;savedFocus=null;if(!f)return;
+  const put=()=>{if(f.sheet&&!$('#sheetbg'))return;const el=fieldGet(f.ref);if(!el)return;
+    if(document.activeElement!==el){try{el.focus({preventScroll:true})}catch(e){el.focus()}}
+    try{if(f.s!=null)el.setSelectionRange(f.s,f.e)}catch(e){}
+    const sh=$('#sheetbg .sheet');if(sh&&f.scroll!=null)sh.scrollTop=f.scroll;};
+  setTimeout(put,30);setTimeout(put,350); // 戻った直後にOSがフォーカスを動かすことがあるので2回
+});
 function syncText(){
   if(!validEid)return '';const n=pendingOps().length+IMGQ.length;
   if(!SYNCED)return syncErr?`⚠ ${syncErr}：最初の読み込みにはネット接続が必要です`:'読み込み中…';
@@ -387,6 +405,7 @@ function unpriced(i){return i.status==='bought'&&(i.actual==null||i.actual==='')
 function itemTotal(i){return i.status!=='bought'?0:(unpriced(i)?planned(i):(Number(i.actual)||0))}
 function planned(i){return (Number(i.price)||0)*(Number(i.qty)||1)}
 const LS_DAY='comiket-shoplist-day';
+let ASPECT={};try{ASPECT=JSON.parse(lsGet('comiket-aspect')||'{}')||{}}catch(e){}
 const DAYS=()=>(S.days&&S.days.length)?S.days:['1日目','2日目'];
 function inDay(c){return !c||V.day==='all'||!c.day||c.day===V.day}
 function remainingItems(){return S.items.filter(i=>i.status==='todo'&&inDay(circle(i.circleId)))}
@@ -546,13 +565,13 @@ function mapHtml(){
   const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i style="border-color:var(--pin-p3)"></i>余裕</span><span><i style="border-color:var(--pin-p4)"></i>期待値</span><span><i class="dot3" style="border-color:#555"></i>向かってる</span><span><i style="border-color:var(--s-queue);box-shadow:0 0 0 1px rgba(0,0,0,.5)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}</div>`;
   const ov=`<div class="mapov ${V.full?'full':''}"><button class="btn small" data-act="zoom" data-v="-1" aria-label="縮小">－</button><button class="btn small" data-act="zoom" data-v="1" aria-label="拡大">＋</button><button class="btn small primary" data-act="full">${V.full?'閉じる':'全画面'}</button></div>`;
   return row+extra+`<div class="mapzone">
-   <div class="mapwrap ${V.full?'full':''} ${V.mapMode==='place'?'placing':''}" id="mapwrap"><div class="mapinner" id="mapinner" style="width:${(V.zooms[m.id]||1)*100}%">
+   <div class="mapwrap ${V.full?'full':''} ${V.mapMode==='place'?'placing':''}" id="mapwrap"><div class="mapinner" id="mapinner" style="width:${(V.zooms[m.id]||1)*100}%;${ASPECT[m.id]?`aspect-ratio:1/${ASPECT[m.id]}`:''}">
      <img id="mapimg" data-img="${m.img}" alt="${esc(m.label)}">
      ${(m.areas||[]).map(a=>`<div class="area ${areaHl(a)?'hl':''}" style="left:${a.x*100}%;top:${a.y*100}%" data-act="area" data-id="${a.id}">${esc(a.label)}</div>`).join('')}
      ${pinGroups(m).map(g=>{const hl=g.some(c=>V.hlCircle===c.id||V.sel===c.id);const st=groupState(g);const x=g.reduce((a,c)=>a+c.x,0)/g.length,y=g.reduce((a,c)=>a+c.y,0)/g.length;
        const ps=g.map(circlePri).filter(x=>x<9),pr=(st==='todo'||st==='going')?'p'+(ps.length?Math.min(...ps):1):'';
        return `<div class="pin ${st} ${pr} ${hl?'hl':''} ${g.length>1?'multi':''}" style="left:${x*100}%;top:${y*100}%" data-act="pin" data-id="${g[0].id}" data-group="${g.map(c=>c.id).join(',')}"><div class="dot"></div>${g.length>1?`<span class="cnt">${g.length}</span>`:''}</div>`}).join('')}
-   </div>${showDock?'<div class="dockspace"></div>':''}</div>
+   </div><div class="dockspace"></div></div>
    ${legend}${ov}
    ${showDock?dockHtml(sel):''}
   </div>`;
@@ -587,16 +606,20 @@ function areaHl(a){const c=circle(V.hlCircle);if(!c||c.mapId)return false;return
 function afterMap(){
   const inner=$('#mapinner');if(!inner)return;
   const m0=curMap(),img=$('#mapimg');
+  // 描き直しで動いたスクロールを「自分で動かした位置」として記録しないようにする
+  V.restoring=true;const doneRestoring=()=>{clearTimeout(V.restoreT);V.restoreT=setTimeout(()=>{V.restoring=false},150)};
   const fit=()=>{if(V.zooms[m0.id]!=null||!img.naturalWidth)return;const w=$('#mapwrap');
     const z=w.clientHeight/(w.clientWidth*img.naturalHeight/img.naturalWidth);V.zooms[m0.id]=Math.min(6,Math.max(1,Math.ceil(z*2)/2));inner.style.width=V.zooms[m0.id]*100+'%';};
   fit();img.addEventListener('load',fit);
   const restore=()=>{const w=$('#mapwrap');if(!w)return;
-    if(V.scrollHl){const p=inner.querySelector('.pin.hl')||inner.querySelector('.area.hl');if(p&&img.naturalWidth){p.scrollIntoView({block:'center',inline:'center'});V.scrollHl=false;}}
+    if(V.scrollHl){const p=inner.querySelector('.pin.hl')||inner.querySelector('.area.hl');if(p&&img.naturalWidth){p.scrollIntoView({block:'center',inline:'center'});V.scrollHl=false;V.mapScroll={id:m0.id,x:w.scrollLeft,y:w.scrollTop};}}
     else if(V.mapScroll&&V.mapScroll.id===m0.id){w.scrollLeft=V.mapScroll.x;w.scrollTop=V.mapScroll.y;}
-    if(V.selJust&&img.naturalWidth){const p=inner.querySelector('.pin.hl');if(p){const top=p.offsetTop-w.scrollTop;if(top>w.clientHeight*0.4)w.scrollTop=p.offsetTop-w.clientHeight*0.25;}V.selJust=false;}};
-  const learn=()=>{const w=$('#mapwrap');if(!img.naturalWidth||!w)return false;V.aspect=V.aspect||{};const a=img.naturalHeight/img.naturalWidth;const changed=Math.abs((V.aspect[m0.id]||0)-a)>0.001||V.wrapW!==w.clientWidth;V.aspect[m0.id]=a;V.wrapW=w.clientWidth;return changed;};
-  img.addEventListener('load',()=>{fit();restore();if(learn())render();});restore();if(img.naturalWidth)learn();
-  $('#mapwrap').addEventListener('scroll',e=>{V.mapScroll={id:m0.id,x:e.target.scrollLeft,y:e.target.scrollTop};},{passive:true});
+    if(V.selJust&&img.naturalWidth){const p=inner.querySelector('.pin.hl');if(p){const top=p.offsetTop-w.scrollTop;if(top>w.clientHeight*0.4)w.scrollTop=p.offsetTop-w.clientHeight*0.25;}V.selJust=false;V.mapScroll={id:m0.id,x:w.scrollLeft,y:w.scrollTop};}};
+  const learn=()=>{const w=$('#mapwrap');if(!img.naturalWidth||!w)return false;V.aspect=V.aspect||{};const a=img.naturalHeight/img.naturalWidth;const changed=Math.abs((V.aspect[m0.id]||0)-a)>0.001||V.wrapW!==w.clientWidth;V.aspect[m0.id]=a;V.wrapW=w.clientWidth;
+    if(Math.abs((ASPECT[m0.id]||0)-a)>0.001){ASPECT[m0.id]=a;lsSet('comiket-aspect',JSON.stringify(ASPECT));inner.style.aspectRatio='1/'+a;}return changed;};
+  img.addEventListener('load',()=>{V.restoring=true;fit();restore();doneRestoring();if(learn())render();});restore();if(img.naturalWidth)learn();
+  if(img.naturalWidth||ASPECT[m0.id])doneRestoring();else setTimeout(()=>{V.restoring=false},2500);
+  $('#mapwrap').addEventListener('scroll',e=>{if(V.restoring)return;V.mapScroll={id:m0.id,x:e.target.scrollLeft,y:e.target.scrollTop};},{passive:true});
   setupPinch($('#mapwrap'),inner,m0);
   inner.addEventListener('click',e=>{
     const placing=V.mapMode==='place'&&V.placeId;
@@ -670,7 +693,7 @@ const ch=sel=>{const o=sheetCtx&&sheetCtx.orig;return !o||!(sel in o)||$(sel).va
 function formDirty(){const bg=$('#sheetbg');if(!bg||!sheetCtx||!sheetCtx.orig)return false;
   if([...bg.querySelectorAll('.ir-name')].some(x=>x.value.trim()))return true;
   return [...bg.querySelectorAll('input[id],select[id],textarea[id]')].some(x=>x.type==='file'?x.files.length>0:(('#'+x.id) in sheetCtx.orig&&x.value!==sheetCtx.orig['#'+x.id]))}
-function closeSheet(){$('#sheetbg')?.remove();}
+function closeSheet(){$('#sheetbg')?.remove();if(needRender)setTimeout(renderSoon,0);}
 function ask(msg){return new Promise(res=>{const bg=document.createElement('div');bg.className='sheet-bg';bg.style.zIndex=70;
   bg.innerHTML=`<div class="sheet"><p style="font-size:16px;margin:4px 0 8px">${esc(msg)}</p><div class="btns"><button class="btn" data-no>やめる</button><button class="btn primary" data-yes>はい</button></div></div>`;
   bg.addEventListener('click',e=>{e.stopPropagation();if(e.target.closest('[data-yes]')){bg.remove();res(true);}else if(e.target.closest('[data-no]')||e.target===bg){bg.remove();res(false);}});document.body.appendChild(bg);});}
@@ -812,7 +835,7 @@ function zoomTo(w,inner,m,z,cx,cy){ // cx,cy＝画面上の基準点（指の真
   const fx=(w.scrollLeft+px)/ow,fy=(w.scrollTop+py)/oh;
   inner.style.width=z*100+'%';V.zooms[m.id]=z;
   w.scrollLeft=fx*inner.offsetWidth-px;w.scrollTop=fy*inner.offsetHeight-py;
-  V.mapScroll={id:m.id,x:w.scrollLeft,y:w.scrollTop};
+  V.mapScroll={id:m.id,x:w.scrollLeft,y:w.scrollTop};V.restoring=false;
   clearTimeout(regroupT);regroupT=setTimeout(()=>{if(!PINCH)renderSoon()},350); // 重なりのまとめ直し
 }
 let PINCH=null;
