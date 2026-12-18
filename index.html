@@ -223,7 +223,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-13c';
+const APP_VER='2026-12-19a';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -410,6 +410,24 @@ async function shrink(file,max,q){
   const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);
   return new Promise(r=>c.toBlob(r,'image/jpeg',q||0.82));
 }
+/* ---- PDF（配置図・お品書き）を画像にする：1ページ＝1枚。PDFを選んだときだけ pdf.js をネットから読み込む ---- */
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+const isPdf=f=>f&&(f.type==='application/pdf'||/\.pdf$/i.test(f.name||''));
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('load '+src));document.head.appendChild(s);setTimeout(()=>rej(new Error('timeout')),20000);})}
+async function pdfToImages(file,maxSide,maxPages){
+  if(!window.pdfjsLib){await loadScript(PDFJS+'pdf.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';}
+  const pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;const out=[];
+  for(let n=1;n<=Math.min(pdf.numPages,maxPages||20);n++){const page=await pdf.getPage(n);const v0=page.getViewport({scale:1});
+    const v=page.getViewport({scale:Math.min(5,maxSide/Math.max(v0.width,v0.height))});const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await page.render({canvasContext:g,viewport:v}).promise;
+    out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',0.85)));}
+  return out}
+// 画像でもPDFでも受け取って、画像（Blob）の配列にする。読めなければ理由を出す
+async function filesToImages(files,maxSide,q,pdfAllPages){
+  const out=[];for(const f of files){
+    if(isPdf(f)){try{toast('PDFを読み込み中…');const pages=await pdfToImages(f,maxSide,pdfAllPages?20:1);out.push(...pages)}catch(e){console.warn(e);toast(navigator.onLine?'PDFを読み込めませんでした':'PDFの読み込みにはネット接続が必要です')}continue}
+    try{out.push(await shrink(f,maxSide,q))}catch(e){toast(`「${f.name||'画像'}」を開けませんでした（HEICなどはJPEGに変換してください）`)}}
+  return out}
 async function rotateBlob(blob){
   const im=await loadImage(blob);const c=document.createElement('canvas');c.width=im.naturalHeight;c.height=im.naturalWidth;
   const g=c.getContext('2d');g.translate(c.width,0);g.rotate(Math.PI/2);g.drawImage(im,0,0);
@@ -739,7 +757,7 @@ function circleForm(c,opt){
     <div><label>日付</label><select id="cf-day">${['',...DAYS()].map(d=>`<option value="${esc(d)}" ${(c.id?(c.day||''):(V.day==='all'?'':V.day))===d?'selected':''}>${d?esc(d):'未定（全日に表示）'}</option>`).join('')}</select></div></div>
   <div class="f"><label>X（Twitter）ID</label><input type="text" id="cf-x" placeholder="@example" value="${esc(c.xid)}"></div>
   <div class="f"><label>担当（買いに行く人）</label><select id="cf-as">${memberOpts(c.assignee||ME,true)}</select></div>
-  <div class="f"><label>お品書き画像</label><div class="imgpick"><div class="thumb" id="cf-th" ${c.menuImg?`data-img="${c.menuImg}"`:''}></div><input type="file" accept="image/*" id="cf-img"></div></div>
+  <div class="f"><label>お品書き画像</label><div class="imgpick"><div class="thumb" id="cf-th" ${c.menuImg?`data-img="${c.menuImg}"`:''}></div><input type="file" accept="image/*,application/pdf,.pdf" id="cf-img"></div></div>
   <div class="f"><label>メモ</label><textarea id="cf-note">${esc(c.note)}</textarea></div>
   ${c.id?'':`<div class="f"><label>欲しいもの（まとめて入れられます。品名が空の行は無視します）</label><div id="cf-items">${irowHtml()}</div><button class="btn small" data-act="cfAddItem">＋ もう1つ</button></div>`}
   <div class="btns">${c.id?`<button class="btn danger" data-act="delCircle">削除</button>`:''}<button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="saveCircle">${opt.candId?'共有リストに登録':'保存'}</button></div>`,{circleId:c.id,candId:opt.candId,candImg:opt.menuImg});
@@ -753,7 +771,7 @@ function myCands(g){return S.cands.filter(x=>x.owner===ME&&(!g||candGroup(x)===g
 const starsHtml=(k,big)=>`<div class="stars ${big?'big':''}">${[1,2,3,4,5].map(n=>`<button class="${rateOf(k)>=n?'on':''}" data-act="candRate" data-id="${k.id}" data-v="${n}" aria-label="${n}">★</button>`).join('')}</div>`;
 function candHtml(){
   const f=V.candF||'new';let list=myCands(f);const mn=V.candMin||1;if(f==='rated')list=list.filter(k=>rateOf(k)>=mn);
-  return `<div class="toolbar"><label class="btn primary small" style="cursor:pointer">＋ 画像をまとめて追加<input type="file" accept="image/*" multiple id="cand-add" style="display:none"></label>
+  return `<div class="toolbar"><label class="btn primary small" style="cursor:pointer">＋ 画像をまとめて追加<input type="file" accept="image/*,application/pdf,.pdf" multiple id="cand-add" style="display:none"></label>
     ${myCands('new').length?`<button class="btn small" data-act="candSort">1枚ずつ評価する</button>`:''}</div>
   <p class="hint">ここはあなたの画面にだけ出ます。お品書きのスクショなどをためて、★1〜5で評価し、良いものから共有リストに登録してください。</p>
   <div class="seg" style="margin-bottom:8px">${Object.entries(CF).map(([k,l])=>`<button data-candf="${k}" class="${f===k?'on':''}">${l} ${myCands(k).length}</button>`).join('')}</div>
@@ -826,7 +844,7 @@ function mapForm(m){
   sheet(`<h3>${m.id?'地図の設定':'地図を追加'}</h3>
   <div class="f row"><div><label>名前</label><input type="text" id="mf-label" placeholder="例：東1-3ホール" value="${esc(m.label)}"></div><div><label>使う日</label><select id="mf-day">${['',...DAYS()].map(d=>`<option value="${esc(d)}" ${(m.day||'')===d?'selected':''}>${d?esc(d)+'だけ':'全日（同じ地図を毎日使う）'}</option>`).join('')}</select></div></div>
   <p class="hint">ホールの机の並びは日によって変わらないことが多いので、ふつうは「全日」で1枚登録すれば十分です。サークルは日付ごとに表示が切り替わります。</p>
-  <div class="f"><label>${m.id?'画像を差し替える（ピンはそのままの位置に残ります）':'配置図の写真・画像'}</label><input type="file" accept="image/*" id="mf-img"></div>
+  <div class="f"><label>${m.id?'画像を差し替える（ピンはそのままの位置に残ります）':'配置図の写真・画像・PDF（PDFは1ページずつ別の地図になります）'}</label><input type="file" accept="image/*,application/pdf,.pdf" id="mf-img"></div>
   ${m.id?`<div class="toolbar"><button class="btn small" data-act="rotMap">右に90°回転</button><button class="btn small danger" data-act="delMap">この地図を削除</button></div>`:''}
   <div class="btns"><button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="saveMap">保存</button></div>`,{mapId:m.id});
 }
@@ -957,7 +975,7 @@ document.addEventListener('click',async e=>{
     if(!c){c={id:uid(),status:'todo',mapId:null,x:null,y:null};S.circles.push(c);}
     if(isNew||ch('#cf-name'))c.name=name;if(isNew||ch('#cf-space'))c.space=$('#cf-space').value.trim();if(isNew||ch('#cf-day'))c.day=$('#cf-day').value.trim();
     if(isNew||ch('#cf-x'))c.xid=$('#cf-x').value.trim();if(isNew||ch('#cf-as'))c.assignee=$('#cf-as').value;if(isNew||ch('#cf-note'))c.note=$('#cf-note').value.trim();
-    const f=$('#cf-img').files[0];if(f){const key='m-'+c.id+'-'+Date.now();await imgPut(key,await shrink(f,1400,0.82));if(!sheetCtx.candImg)await imgDel(c.menuImg);c.menuImg=key;}
+    const f=$('#cf-img').files[0];const fi=f?(await filesToImages([f],1400,0.82,false))[0]:null;if(fi){const key='m-'+c.id+'-'+Date.now();await imgPut(key,fi);if(!sheetCtx.candImg)await imgDel(c.menuImg);c.menuImg=key;}
     else if(isNew&&sheetCtx.candImg)c.menuImg=sheetCtx.candImg;
     if(isNew&&sheetCtx.candId){const k=S.cands.find(x=>x.id===sheetCtx.candId);if(k){k.mark='done';k.circleId=c.id;touch(k);}}
     let added=0;
@@ -1043,7 +1061,12 @@ document.addEventListener('click',async e=>{
     if(sheetCtx.mapId&&!m){toast('この地図はほかの人が削除していました');closeSheet();render();break;}
     const isNewM=!m;if(!m){m={id:uid(),areas:[]};S.maps.push(m);}
     if(isNewM||ch('#mf-label'))m.label=$('#mf-label').value.trim()||'地図';if(isNewM||ch('#mf-day'))m.day=$('#mf-day').value.trim();
-    if(f){toast('画像を保存中…');const key='map-'+m.id+'-'+Date.now();await imgPut(key,await shrink(f,2600,0.85));await imgDel(m.img);m.img=key;}
+    if(f){toast('画像を保存中…');const imgs=await filesToImages([f],2600,0.85,isNewM);
+      if(!imgs.length){if(isNewM)S.maps=S.maps.filter(x=>x.id!==m.id);break;}
+      const key='map-'+m.id+'-'+Date.now();await imgPut(key,imgs[0]);await imgDel(m.img);m.img=key;
+      if(isNewM&&imgs.length>1){const base=m.label;m.label=base+' 1ページ';
+        for(let n=1;n<imgs.length;n++){const m2={id:uid(),areas:[],label:`${base} ${n+1}ページ`,day:m.day};const k2='map-'+m2.id+'-'+Date.now();await imgPut(k2,imgs[n]);m2.img=k2;touch(m2);S.maps.push(m2);}
+        toast(`PDFの${imgs.length}ページを地図として追加しました（名前は地図の設定で変えられます）`);}}
     touch(m);save();V.mapId=m.id;closeSheet();render();break;}
   case 'rotMap':{const m=S.maps.find(x=>x.id===sheetCtx.mapId);const b=await imgGetBlob(m.img);if(!b)break;const nb=await rotateBlob(b);const key='map-'+m.id+'-'+Date.now();await imgPut(key,nb);await imgDel(m.img);m.img=key;
     // 回転に合わせてピンと印も動かす（右90°：x'=1-y, y'=x）
@@ -1077,10 +1100,12 @@ document.addEventListener('click',async e=>{
   }
 });
 document.addEventListener('change',async e=>{
-  if(e.target.id==='cand-add'){const fs=[...e.target.files];if(!fs.length)return;toast(`${fs.length}枚を取り込み中…`);
-    for(const f of fs){try{const id=uid(),key='c-'+id;await imgPut(key,await shrink(f,1400,0.82));const k={id,owner:ME,img:key,mark:'new',createdAt:Date.now()};touch(k);S.cands.push(k);}catch(err){}}
-    save();V.candF='new';render();toast(`${fs.length}枚を候補に追加しました`);return;}
-  if(e.target.id==='cf-img'||e.target.id==='if-img'){const f=e.target.files[0];if(!f)return;const th=$(e.target.id==='cf-img'?'#cf-th':'#if-th');th.style.backgroundImage=`url("${URL.createObjectURL(f)}")`;}
+  if(e.target.id==='cand-add'){const fs=[...e.target.files];if(!fs.length)return;toast(`${fs.length}件を取り込み中…`);
+    const imgs=await filesToImages(fs,1400,0.82,true);
+    for(const b of imgs){const id=uid(),key='c-'+id;await imgPut(key,b);const k={id,owner:ME,img:key,mark:'new',createdAt:Date.now()};touch(k);S.cands.push(k);}
+    save();V.candF='new';render();if(imgs.length)toast(`${imgs.length}枚を候補に追加しました`);return;}
+  if(e.target.id==='cf-img'||e.target.id==='if-img'){const f=e.target.files[0];if(!f)return;const th=$(e.target.id==='cf-img'?'#cf-th':'#if-th');
+    if(isPdf(f)){th.style.backgroundImage='';th.textContent='PDF';th.style.cssText+='display:flex;align-items:center;justify-content:center;font-weight:800;color:#c00';}else th.style.backgroundImage=`url("${URL.createObjectURL(f)}")`;}
 });
 render();
 if(validEid){if(new URLSearchParams(location.search).get('new')){history.replaceState(null,'','?e='+EID);setTimeout(()=>sheet(`<h3>できました</h3><p>このURLをLINEグループに貼って、メンバーに開いてもらってください。</p><div class="f"><input type="text" readonly value="${esc(shareUrl())}" onclick="this.select()"></div><div class="btns"><button class="btn primary" data-act="share">URLをコピー</button><button class="btn" data-act="close">あとで</button></div>`),300);}
