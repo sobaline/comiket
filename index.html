@@ -177,6 +177,10 @@ nav.tabs button .ic{position:relative}
 .rq span{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:600}
 .rq input:checked+span{background:var(--accent);color:#fff;border-color:var(--accent)}
 .rq input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.c-body{display:grid;grid-template-columns:minmax(0,30%) minmax(0,1fr);border-top:1px solid var(--line)}
+.c-img{margin:10px 0 10px 12px;aspect-ratio:3/4;border-radius:10px;border:1px solid var(--line);background:#f3f3f3 center/contain no-repeat;cursor:zoom-in;align-self:start}
+.c-items .item{padding-left:10px}.c-items .item:first-child{border-top:0}
+.c-items .item .acts.big{gap:6px;grid-template-columns:1.3fr 1fr 1fr}.c-items .item .acts.big button{font-size:15px;white-space:nowrap;letter-spacing:-.02em}
 .dk-links{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
 .dk-links a{text-decoration:none;color:inherit}
 .fullbar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:46;display:flex;gap:6px}
@@ -223,7 +227,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-19a';
+const APP_VER='2026-12-19c';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -571,7 +575,8 @@ function circleCard(c,doneTab){
      <span class="pill ${st}">${st==='done'?'完了':CST[st]}</span>
    </div>
    ${doneTab?'':`<div class="cstat">${Object.entries(CST).map(([k,l])=>`<button class="${k} ${c.status===k?'on':''}" data-act="cstat" data-id="${c.id}" data-v="${k}">${l}</button>`).join('')}</div>`}
-   ${its.map(i=>itemRow(i)).join('')||`<div class="item"><div class="sm">欲しいものが未登録です。サークルを開いて追加してください。</div></div>`}
+   ${(()=>{const rows=its.map(i=>itemRow(i,true)).join('')||`<div class="item"><div class="sm">欲しいものが未登録です。サークルを開いて追加してください。</div></div>`;
+     return c.menuImg?`<div class="c-body"><div class="c-img" data-img="${c.menuImg}" data-act="menuImg" data-id="${c.id}"></div><div class="c-items">${rows}</div></div>`:rows})()}
   </div>`;
 }
 function itemRow(i,noThumb){
@@ -803,7 +808,6 @@ function irowHtml(){
    <div class="ir3"><input type="number" inputmode="numeric" class="ir-price" placeholder="予定価格(1個)"><input type="number" inputmode="numeric" class="ir-qty" value="1" title="個数"><select class="ir-pri">${Object.entries(PRI).map(([k,l])=>`<option value="${k}" ${k==='2'?'selected':''}>${l}</option>`).join('')}</select></div>
    <div class="hint" style="margin:0">ほしい人（複数選べます）</div>${reqChips('ir-reqs',[ME])}
    <input type="text" class="ir-note" placeholder="妥協メモ（例：売り切れなら既刊でOK／2,000円まで）">
-   <label class="hint" style="margin:0">画像（任意） <input type="file" accept="image/*" class="ir-img"></label>
   </div>`}
 function circleDetail(c){
   V.hlCircle=c.id;
@@ -815,7 +819,7 @@ function circleDetail(c){
    <div class="k">状態</div><div>${cState(c)==='done'?'完了':CST[c.status||'todo']}</div>
    <div class="k">X</div><div>${xurl?`<a href="${xurl}" target="_blank" rel="noopener">${esc(c.xid)}</a>`:'―'}</div>
    ${c.note?`<div class="k">メモ</div><div>${esc(c.note)}</div>`:''}</div>
-  <div class="card" style="margin:0 0 10px">${its.map(itemRow).join('')||'<div class="item"><div class="sm">欲しいものがまだありません</div></div>'}</div>
+  <div class="card" style="margin:0 0 10px">${its.map(i=>itemRow(i,true)).join('')||'<div class="item"><div class="sm">欲しいものがまだありません</div></div>'}</div>
   <div class="btns" style="flex-wrap:wrap"><button class="btn" data-act="addItem" data-id="${c.id}">＋ 欲しいもの</button><button class="btn" data-act="showOnMap" data-id="${c.id}">地図で見る</button><button class="btn" data-act="editCircle" data-id="${c.id}">編集</button></div>
   <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`,{circleId:c.id});
 }
@@ -823,7 +827,6 @@ function itemForm(i,circleId){
   i=i||{priority:2,qty:1,requesters:[ME]};
   sheet(`<h3>${i.id?'欲しいものを編集':'欲しいものを追加'}</h3>
   <div class="f"><label>品名</label><input type="text" id="if-name" value="${esc(i.name)}"></div>
-  <div class="f"><label>画像</label><div class="imgpick"><div class="thumb" id="if-th" ${i.img?`data-img="${i.img}"`:''}></div><input type="file" accept="image/*" id="if-img"></div></div>
   <div class="f row"><div><label>予定価格（1個）</label><input type="number" inputmode="numeric" id="if-price" value="${esc(i.price)}"></div><div><label>個数</label><input type="number" inputmode="numeric" id="if-qty" value="${esc(i.qty||1)}"></div></div>
   <div class="f"><label>優先度</label><select id="if-pri">${Object.entries(PRI).map(([k,l])=>`<option value="${k}" ${String(i.priority)===k?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="f"><label>ほしい人（複数選べます。何人かで選んだ場合、金額は均等に割ります）</label>${reqChips('if-reqs',reqs(i))}</div>
@@ -983,7 +986,7 @@ document.addEventListener('click',async e=>{
       const note=r.querySelector('.ir-note').value.trim();let rq=readReqs(r.querySelector('.ir-reqs'));if(!rq.length)rq=[ME];
       const it={id:uid(),circleId:c.id,status:'todo',name:nm,price:Number(r.querySelector('.ir-price').value)||0,qty:Math.max(1,Number(r.querySelector('.ir-qty').value)||1),
         priority:Number(r.querySelector('.ir-pri').value),compNote:note};setReqs(it,rq);
-      const f=r.querySelector('.ir-img').files[0];if(f){const key='i-'+it.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));it.img=key;}
+      const f=r.querySelector('.ir-img')?.files[0];if(f){const key='i-'+it.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));it.img=key;}
       touch(it);S.items.push(it);added++;}
     touch(c);save();closeSheet();render();
     if(isNew&&sheetCtx.candId){toast(added?`共有リストに登録しました（欲しいもの${added}件）`:'共有リストに登録しました');break;}
@@ -1004,7 +1007,7 @@ document.addEventListener('click',async e=>{
     const F=(sel,fn)=>{if(isNew||ch(sel))fn($(sel).value)};
     F('#if-name',v=>i.name=v.trim());F('#if-price',v=>i.price=Number(v)||0);F('#if-qty',v=>i.qty=Math.max(1,Number(v)||1));{let rq=readReqs($('.if-reqs'));if(!rq.length)rq=[ME];if(isNew||rq.slice().sort().join(',')!==sheetCtx.origReqs)setReqs(i,rq);}
     F('#if-pri',v=>i.priority=Number(v));F('#if-note',v=>{i.compNote=v.trim();delete i.compromise;delete i.compLimit;});
-    const f=$('#if-img').files[0];if(f){const key='i-'+i.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));await imgDel(i.img);i.img=key;}
+    const f=$('#if-img')?.files[0];if(f){const key='i-'+i.id+'-'+Date.now();await imgPut(key,await shrink(f,900,0.8));await imgDel(i.img);i.img=key;}
     touch(i);save();const cid=i.circleId;closeSheet();render();if(V.tab!=='map')circleDetail(circle(cid));break;}
   case 'delItem':{const i=S.items.find(x=>x.id===sheetCtx.itemId);if(!await ask('この欲しいものを削除しますか？'))break;await imgDel(i.img);S.items=S.items.filter(x=>x.id!==i.id);save();closeSheet();render();if(V.tab!=='map')circleDetail(circle(i.circleId));break;}
   case 'undoLast':{const f=undoFn;undoFn=null;if(f)f();break;}
