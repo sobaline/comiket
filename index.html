@@ -227,7 +227,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-19c';
+const APP_VER='2026-12-23a';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -656,6 +656,12 @@ function dockHtml(c){
    <div class="dk-links">${xurl?`<a class="btn small" href="${xurl}" target="_blank" rel="noopener">X ${esc(c.xid)}</a>`:''}<button class="btn small" data-act="addItem" data-id="${c.id}">＋ 欲しいもの</button><button class="btn small" data-act="editCircle" data-id="${c.id}">編集</button></div>
   </div>`;
 }
+const PIN_HIT=26; // 四角の中心から何pxまでを「その四角を押した」とみなすか
+function nearestPin(inner,cx,cy){let best=null,bd=PIN_HIT;const w=$('#mapwrap').getBoundingClientRect();
+  for(const p of inner.querySelectorAll('.pin')){const d=p.querySelector('.dot')||p;const r=d.getBoundingClientRect();const px=r.left+r.width/2,py=r.top+r.height/2;
+    if(px<w.left||px>w.right||py<w.top||py>w.bottom)continue; // 画面の外に隠れている四角は選ばない
+    const dist=Math.hypot(cx-px,cy-py);if(dist<bd){bd=dist;best=p}}
+  return best}
 function areaHl(a){const c=circle(V.hlCircle);if(!c||c.mapId)return false;return a.label&&spaceKey(c.space).startsWith(spaceKey(a.label));}
 function afterMap(){
   const inner=$('#mapinner');if(!inner)return;
@@ -676,6 +682,11 @@ function afterMap(){
   $('#mapwrap').addEventListener('scroll',e=>{if(V.restoring)return;V.mapScroll={id:m0.id,x:e.target.scrollLeft,y:e.target.scrollTop};},{passive:true});
   setupPinch($('#mapwrap'),inner,m0);
   inner.addEventListener('click',e=>{
+    // 「見る」モード：押した所から一番近い四角を選ぶ（見た目より広い範囲で反応。隣同士でも近い方だけが反応する）
+    if(V.mapMode==='view'&&!e.target.closest('.area')){
+      const g=nearestPin(inner,e.clientX,e.clientY);
+      if(g){e.stopPropagation();const grp=(g.dataset.group||g.dataset.id).split(',');V.sel=grp.includes(V.sel)?null:grp[0];V.selJust=!!V.sel;render();return}
+      if(V.sel){e.stopPropagation();V.sel=null;render();}return}
     const placing=V.mapMode==='place'&&V.placeId;
     if(!placing&&e.target.closest('[data-act]')&&e.target.closest('[data-act]')!==inner)return;
     const r=inner.getBoundingClientRect();const x=(e.clientX-r.left)/r.width, y=(e.clientY-r.top)/r.height;
