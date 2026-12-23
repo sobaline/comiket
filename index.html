@@ -181,6 +181,7 @@ nav.tabs button .ic{position:relative}
 .c-img{margin:10px 0 10px 12px;aspect-ratio:3/4;border-radius:10px;border:1px solid var(--line);background:#f3f3f3 center/contain no-repeat;cursor:zoom-in;align-self:start}
 .c-items .item{padding-left:10px}.c-items .item:first-child{border-top:0}
 .c-items .item .acts.big{gap:6px;grid-template-columns:1.3fr 1fr 1fr}.c-items .item .acts.big button{font-size:15px;white-space:nowrap;letter-spacing:-.02em}
+.dk-assign{font:inherit;font-size:13px;font-weight:700;padding:3px 6px;border-radius:8px;border:1px solid var(--line);background:#fff;max-width:9em}
 .dk-links{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
 .dk-links a{text-decoration:none;color:inherit}
 .fullbar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:46;display:flex;gap:6px}
@@ -227,7 +228,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-23a';
+const APP_VER='2026-12-23b';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -609,8 +610,8 @@ function mapHtml(){
   if(V.mapMode==='area')extra=`<div class="hint">地図をタップしてエリアの印（例：東A）を付けます。印を押すと消せます。</div>`;
   const sel=V.mapMode==='view'?circle(V.sel):null;
   const showDock=sel&&sel.mapId===m.id;
-  const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i style="border-color:var(--pin-p3)"></i>余裕</span><span><i style="border-color:var(--pin-p4)"></i>期待値</span><span><i class="dot3" style="border-color:#555"></i>向かってる</span><span><i style="border-color:var(--s-queue);box-shadow:0 0 0 1px rgba(0,0,0,.5)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}</div>`;
-  const ov=`<div class="mapov ${V.full?'full':''}"><button class="btn small" data-act="zoom" data-v="-1" aria-label="縮小">－</button><button class="btn small" data-act="zoom" data-v="1" aria-label="拡大">＋</button><button class="btn small primary" data-act="full">${V.full?'閉じる':'全画面'}</button></div>`;
+  const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i style="border-color:var(--pin-p3)"></i>余裕</span><span><i style="border-color:var(--pin-p4)"></i>期待値</span><span><i class="dot3" style="border-color:#555"></i>向かってる</span><span><i style="border-color:var(--s-queue);box-shadow:0 0 0 1px rgba(0,0,0,.5)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}${V.onlyMine?'<span><b>（自分の担当だけ表示中）</b></span>':''}</div>`;
+  const ov=`<div class="mapov ${V.full?'full':''}"><button class="btn small ${V.onlyMine?'primary':''}" data-act="onlyMine" aria-pressed="${V.onlyMine?'true':'false'}">自分の担当</button><button class="btn small" data-act="zoom" data-v="-1" aria-label="縮小">－</button><button class="btn small" data-act="zoom" data-v="1" aria-label="拡大">＋</button><button class="btn small primary" data-act="full">${V.full?'閉じる':'全画面'}</button></div>`;
   return row+extra+`<div class="mapzone">
    <div class="mapwrap ${V.full?'full':''} ${V.mapMode==='place'?'placing':''}" id="mapwrap"><div class="mapinner" id="mapinner" style="width:${(V.zooms[m.id]||1)*100}%;${ASPECT[m.id]?`aspect-ratio:1/${ASPECT[m.id]}`:''}">
      <img id="mapimg" data-img="${m.img}" alt="${esc(m.label)}">
@@ -625,7 +626,7 @@ function mapHtml(){
 }
 // 近くにある（＝画面上で重なる）サークルを1つにまとめる
 function pinGroups(m){
-  const cs=S.circles.filter(c=>c.mapId===m.id&&inDay(c)&&(!V.onlyLeft||!circleDone(c))).sort(cmpSpace);
+  const cs=S.circles.filter(c=>c.mapId===m.id&&inDay(c)&&(!V.onlyLeft||!circleDone(c))&&(!V.onlyMine||c.assignee===ME||c.id===V.sel)).sort(cmpSpace);
   const W=(V.wrapW||Math.min(innerWidth,640)-16)*(V.zooms[m.id]||1), H=W*((V.aspect||{})[m.id]||0.7), TH=7;
   const gs=[];V.groupOf={};
   for(const c of cs){let g=gs.find(g=>Math.abs(g.x-c.x)*W<TH&&Math.abs(g.y-c.y)*H<TH);
@@ -640,7 +641,7 @@ function dockHtml(c){
   const xurl=c.xid?'https://x.com/'+encodeURIComponent(String(c.xid).replace(/^@/,'')):'';
   return `<div class="dock ${V.full?'full':''}" id="dock">
    <div class="dk-head"><div style="min-width:0"><span class="space">${esc(c.space||'―')}</span> <b>${esc(c.name)}</b>
-     <div class="c-meta">担当 ${esc(mname(c.assignee))}・残り${left}件${c.note?'・'+esc(c.note):''}</div></div>
+     <div class="c-meta">担当 <select class="dk-assign" data-id="${c.id}" aria-label="担当を変える">${memberOpts(c.assignee,true)}</select>・残り${left}件${c.note?'・'+esc(c.note):''}</div></div>
      <button class="dk-x" data-act="dockClose" aria-label="閉じる">×</button></div>
    ${((V.groupOf||{})[c.id]||[]).length>1?`<div class="dk-same"><span class="hint" style="margin:0;white-space:nowrap;flex:none">同じ場所</span>${V.groupOf[c.id].map(id=>{const o=circle(id);return `<button class="chip ${id===c.id?'on':''}" data-act="selCircle" data-id="${id}"><i class="sq ${cState(o)}"></i>${esc(o.space||'―')} ${esc(o.name)}</button>`}).join('')}</div>`:''}
    ${(c.status==='queue'||c.status==='going')&&c.statusBy&&c.statusBy!==ME&&cState(c)!=='done'?`<div class="dk-warn">${esc(mname(c.statusBy))}が${CST[c.status]}（${hhmm(c.statusAt)}）</div>`:''}
@@ -662,6 +663,42 @@ function nearestPin(inner,cx,cy){let best=null,bd=PIN_HIT;const w=$('#mapwrap').
     if(px<w.left||px>w.right||py<w.top||py>w.bottom)continue; // 画面の外に隠れている四角は選ばない
     const dist=Math.hypot(cx-px,cy-py);if(dist<bd){bd=dist;best=p}}
   return best}
+/* ---- オフライン準備の確認 ---- */
+async function offlineStatus(){
+  const keys=[...new Set([...S.maps.map(m=>m.img),...S.circles.map(c=>c.menuImg),...S.cands.filter(x=>x.owner===ME).map(x=>x.img)].filter(Boolean))];
+  let ok=0;for(const k of keys)if(await imgGetBlob(k))ok++;
+  if(!keys.length)return '保存する画像はまだありません';
+  return ok===keys.length?`オフライン準備OK：画像 ${ok}/${keys.length} 枚がこのスマホに保存済みです（圏外でも表示できます）`:`画像 ${ok}/${keys.length} 枚が保存済み。ネットにつないだまま少し待つと残りも保存されます`}
+/* ---- 地図を画像で保存（四角とスペース番号を描き込む） ---- */
+async function saveMapImage(){
+  const m=curMap();if(!m){toast('地図がありません');return}
+  const b=await imgGetBlob(m.img)||await imgFetch(m.img);if(!b){toast('地図の画像がまだ読み込まれていません');return}
+  toast('画像を作っています…');
+  const im=await loadImage(b);const W=im.naturalWidth,H=im.naturalHeight;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  g.drawImage(im,0,0);
+  const css=getComputedStyle(document.documentElement),col=v=>css.getPropertyValue(v).trim();
+  const PC={1:col('--pin-todo'),2:col('--pin-p2'),3:col('--pin-p3'),4:col('--pin-p4')};
+  const u=Math.max(14,W*0.0075);
+  const cs=S.circles.filter(c=>c.mapId===m.id&&inDay(c)&&(!V.onlyLeft||!circleDone(c))&&(!V.onlyMine||c.assignee===ME));
+  // 先に文字（スペース番号・担当）、あとから四角を描く → 文字が隣の四角を隠さない
+  for(const c of cs){const x=c.x*W,y=c.y*H;const t=(c.space||'')+(c.assignee&&!V.onlyMine?' '+mname(c.assignee):'');if(!t)continue;
+    g.font=`bold ${Math.round(u*0.65)}px sans-serif`;const tw=g.measureText(t).width;
+    g.fillStyle='rgba(255,255,255,.85)';g.fillRect(x+u*0.75,y-u*0.5,tw+u*0.3,u);g.fillStyle='#111';g.textBaseline='middle';g.fillText(t,x+u*0.9,y);}
+  for(const c of cs){const st=cState(c),pr=circlePri(c)<9?circlePri(c):1;const x=c.x*W,y=c.y*H;
+    const color=st==='queue'?col('--s-queue'):st==='done'?col('--s-bought'):PC[pr]||PC[1];
+    g.save();g.globalAlpha=st==='done'?0.6:1;g.setLineDash(st==='going'?[u*0.18,u*0.18]:[]);
+    g.strokeStyle='#fff';g.lineWidth=u*0.42;g.strokeRect(x-u/2,y-u/2,u,u);
+    g.strokeStyle=color;g.lineWidth=u*0.28;g.strokeRect(x-u/2,y-u/2,u,u);g.restore();}
+  // 右上に見出し
+  const head=`${S.event.name||''} ${m.label||''}${V.day!=='all'?' '+V.day:''}${V.onlyMine?'（'+mname(ME)+'の担当）':''}  ${ymd(Date.now())} ${hhmm(Date.now())}`;
+  g.font=`bold ${Math.round(u*1.1)}px sans-serif`;const hw=g.measureText(head).width;g.fillStyle='rgba(255,255,255,.9)';g.fillRect(W-hw-u*1.6,u*0.4,hw+u*1.2,u*1.8);g.fillStyle='#111';g.textBaseline='middle';g.fillText(head,W-hw-u,u*1.3);
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.9));
+  const name=`${(S.event.name||'comiket').replace(/[\\/:*?"<>|\s]+/g,'_')}_${(m.label||'map').replace(/[\\/:*?"<>|\s]+/g,'_')}.jpg`;
+  const file=new File([blob],name,{type:'image/jpeg'});
+  // スマホは「共有」から写真に保存できる。だめならファイルとしてダウンロード
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});closeSheet();return}}catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();closeSheet();toast('画像を保存しました');
+}
 function areaHl(a){const c=circle(V.hlCircle);if(!c||c.mapId)return false;return a.label&&spaceKey(c.space).startsWith(spaceKey(a.label));}
 function afterMap(){
   const inner=$('#mapinner');if(!inner)return;
@@ -1064,7 +1101,9 @@ document.addEventListener('click',async e=>{
   case 'candPurge':{const ones=myCands('rated').filter(k=>rateOf(k)===1);if(!await ask(`★1の候補 ${ones.length} 枚を削除しますか？`))break;const ids=new Set(ones.map(x=>x.id));S.cands=S.cands.filter(x=>!ids.has(x.id));save();render();break;}
   case 'dockClose':V.sel=null;render();break;
   case 'menuImg':{const c=circle(id);sheet(`<h3>お品書き：${esc(c.name)}</h3><img class="big-img" data-img="${c.menuImg}" alt="お品書き"><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
-  case 'mapMenu':sheet(`<h3>地図のメニュー</h3><button class="btn block" style="margin-bottom:8px" data-act="addMap">＋ 地図を追加</button><button class="btn block" style="margin-bottom:8px" data-act="editMap">この地図の設定・削除</button><button class="btn block" style="margin-bottom:8px" data-act="toggleLeft">${V.onlyLeft?'完了したサークルも表示する':'残りだけ表示する'}</button><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;
+  case 'mapMenu':sheet(`<h3>地図のメニュー</h3><button class="btn block primary" style="margin-bottom:8px" data-act="saveMapImg">この地図を画像で保存（四角つき）</button><p class="hint" id="offline-st" style="margin:0 0 10px">オフライン準備を確認中…</p><button class="btn block" style="margin-bottom:8px" data-act="addMap">＋ 地図を追加</button><button class="btn block" style="margin-bottom:8px" data-act="editMap">この地図の設定・削除</button><button class="btn block" style="margin-bottom:8px" data-act="toggleLeft">${V.onlyLeft?'完了したサークルも表示する':'残りだけ表示する'}</button><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);offlineStatus().then(t=>{const e=$('#offline-st');if(e)e.textContent=t});break;
+  case 'onlyMine':V.onlyMine=!V.onlyMine;render();toast(V.onlyMine?'自分の担当だけ表示しています':'全員の担当を表示しています');break;
+  case 'saveMapImg':saveMapImage();break;
   case 'toggleLeft':V.onlyLeft=!V.onlyLeft;closeSheet();render();break;
   case 'full':V.full=!V.full;V.mapScroll=null;render();break;
   case 'addMap':mapForm(null);break;
@@ -1114,6 +1153,8 @@ document.addEventListener('click',async e=>{
   }
 });
 document.addEventListener('change',async e=>{
+  if(e.target.classList.contains('dk-assign')){const c=circle(e.target.dataset.id);if(!c)return;const v=e.target.value;if(v===(c.assignee||''))return;
+    const before=c.assignee;c.assignee=v;touch(c);save();render();toast(`担当を${mname(v)}に変えました`,()=>{c.assignee=before;touch(c);save();render();toast('元に戻しました')});return;}
   if(e.target.id==='cand-add'){const fs=[...e.target.files];if(!fs.length)return;toast(`${fs.length}件を取り込み中…`);
     const imgs=await filesToImages(fs,1400,0.82,true);
     for(const b of imgs){const id=uid(),key='c-'+id;await imgPut(key,b);const k={id,owner:ME,img:key,mark:'new',createdAt:Date.now()};touch(k);S.cands.push(k);}
