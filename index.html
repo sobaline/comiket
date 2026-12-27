@@ -33,6 +33,11 @@ header.top .dayseg{display:flex;margin-top:6px}.dayseg button{flex:1;padding:5px
 .stat .k{font-size:11px;color:var(--sub)}
 .stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
 .stat .v.neg{color:var(--s-soldout)}
+.mystat{text-align:left;cursor:pointer;font:inherit;color:inherit}.negt{color:var(--s-soldout);font-weight:700}
+.mysum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.mysum div{background:#f6f6f4;border-radius:10px;padding:8px}.mysum b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.myrow{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.myrow .n{min-width:0}.myrow .a{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}
 .syncbar{font-size:11px;color:var(--sub);margin-top:6px}.syncbar.warn{color:#b26a00;font-weight:700}
 .notice-btn{display:block;width:100%;margin-top:6px;background:#fff3d6;border:1px solid #f0c36d;color:#7a4b00;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;text-align:left}
 .dk-warn{margin:0 12px 10px;background:#fff3d6;border:1px solid #f0c36d;color:#7a4b00;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700}
@@ -228,7 +233,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-23b';
+const APP_VER='2026-12-27b';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -458,6 +463,17 @@ const reqNames=i=>reqs(i).map(mname);
 function shareOf(i,mid){const r=reqs(i);return r.includes(mid)?itemTotal(i)/r.length:0} // 何人かで欲しい物は均等に割る
 function spentBy(mid){return S.items.filter(i=>i.status==='bought').reduce((a,i)=>a+shareOf(i,mid),0)}
 function budgetLeft(mid){const m=member(mid);return (Number(m?.budget)||0)-spentBy(mid)}
+// 自分の分（何人かで欲しい物は自分の割り分だけ）。売り切れ・見送りは数えない
+function myTotals(mid){let plan=0,bought=0,left=0,unp=0;
+  for(const i of S.items){if(!reqs(i).includes(mid)||!inDay(circle(i.circleId)))continue;const n=reqs(i).length;
+    if(i.status==='bought'){const v=itemTotal(i)/n;bought+=v;plan+=v;if(unpriced(i))unp++;}
+    else if(i.status==='todo'){const v=planned(i)/n;left+=v;plan+=v;}}
+  return {plan,bought,left,unp}}
+// 全体の合計（売り切れ・見送りは除く。買った物は実際の金額、まだの物は予定価格）
+function allTotals(){let plan=0,bought=0,left=0;
+  for(const i of S.items){if(!inDay(circle(i.circleId)))continue;
+    if(i.status==='bought'){const v=itemTotal(i);bought+=v;plan+=v}else if(i.status==='todo'){const v=planned(i);left+=v;plan+=v}}
+  return {plan,bought,left}}
 function totalBudgetLeft(){return S.members.reduce((a,m)=>a+budgetLeft(m.id),0)}
 function spaceKey(s){return String(s||'').normalize('NFKC').replace(/[\s-]/g,'')}
 function cmpSpace(a,b){return spaceKey(a.space).localeCompare(spaceKey(b.space),'ja',{numeric:true})}
@@ -494,7 +510,7 @@ function render(){
   if(!S.members.length){app.innerHTML=`<div class="setup"><h2 style="margin-top:0">イベントが見つかりません</h2><p class="hint">URLが正しいか確認してください。作った人がまだ同期していない可能性もあります。</p><button class="btn" data-act="retry">もう一度読み込む</button> <a class="btn" href="${esc(location.pathname)}">はじめの画面へ</a></div>`;return;}
   rememberRecent();
   if(!ME||!member(ME)){app.innerHTML=whoHtml();return;}
-  const left=remainingItems().length, tb=totalBudgetLeft(), mb=budgetLeft(ME);
+  const left=remainingItems().length, tb=totalBudgetLeft(), mb=budgetLeft(ME), myT=myTotals(ME), allT=allTotals();
   let body='';
   if(V.tab==='list')body=listHtml(false);
   else if(V.tab==='map')body=mapHtml();
@@ -510,8 +526,8 @@ function render(){
     <div class="seg dayseg">${[['all','全日'],...DAYS().map(d=>[d,d])].map(([k,l])=>`<button data-day="${esc(k)}" class="${V.day===k?'on':''}">${esc(l)}</button>`).join('')}</div>
     <div class="stats">
       <div class="stat"><div class="k">残り</div><div class="v">${left}件</div></div>
-      <div class="stat"><div class="k">${V.tab==='map'?'全体':'全体の予算残り'}</div><div class="v ${tb<0?'neg':''}">${yen(tb)}</div></div>
-      <div class="stat"><div class="k">${V.tab==='map'?'自分':'自分の予算残り'}</div><div class="v ${mb<0?'neg':''}">${yen(mb)}</div></div>
+      <button class="stat mystat" data-act="allTotal"><div class="k">${V.tab==='map'?'全体':'全体の合計 ›'}</div><div class="v">${yen(allT.plan)}</div>${V.tab==='map'?'':`<div class="k">買った ${yen(allT.bought)}</div>`}</button>
+      <button class="stat mystat" data-act="myTotal"><div class="k">${V.tab==='map'?'自分の分':'自分の分の合計 ›'}</div><div class="v">${yen(myT.plan)}</div>${V.tab==='map'?'':`<div class="k">買った ${yen(myT.bought)}${(member(ME)?.budget||0)>0?`・予算残り <span class="${mb<0?'negt':''}">${yen(mb)}</span>`:''}</div>`}</button>
     </div>
     <div class="syncbar" id="syncbar"></div>
     ${NOTES.length?`<button class="notice-btn" data-act="notes">お知らせ・食い違い ${NOTES.length}件 ›</button>`:''}
@@ -698,6 +714,23 @@ async function saveMapImage(){
   // スマホは「共有」から写真に保存できる。だめならファイルとしてダウンロード
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});closeSheet();return}}catch(e){if(e&&e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();closeSheet();toast('画像を保存しました');
+}
+function mySheet(){
+  const t=myTotals(ME),b=Number(member(ME)?.budget)||0;
+  const mine=S.items.filter(i=>reqs(i).includes(ME)&&inDay(circle(i.circleId))&&(i.status==='todo'||i.status==='bought'));
+  const ord={todo:0,bought:1};mine.sort((a,b)=>ord[a.status]-ord[b.status]||cmpSpace(circle(a.circleId)||{},circle(b.circleId)||{}));
+  const row=i=>{const c=circle(i.circleId),n=reqs(i).length,v=(i.status==='bought'?itemTotal(i):planned(i))/n;
+    return `<div class="myrow"><span class="n">${c?`<b>${esc(c.space||'―')}</b> ${esc(c.name)} `:''}${esc(i.name)}${n>1?`<span class="hint" style="margin:0">（${n}人で割り勘）</span>`:''}${i.status==='bought'&&unpriced(i)?' <span class="unpriced">金額未入力</span>':''}</span><span class="a">${yen(v)}</span></div>`};
+  const todo=mine.filter(i=>i.status==='todo'),bt=mine.filter(i=>i.status==='bought');
+  sheet(`<h3>${esc(mname(ME))}の分${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>
+   <div class="mysum"><div>合計（予定）<b>${yen(t.plan)}</b></div><div>買った<b>${yen(t.bought)}</b></div><div>まだ<b>${yen(t.left)}</b></div></div>
+   ${b>0?`<p class="hint" style="margin-top:-4px">予算 ${yen(b)}・残り <span class="${budgetLeft(ME)<0?'negt':''}">${yen(budgetLeft(ME))}</span>（全日の合計で計算）</p>`:''}
+   ${t.unp?`<p class="hint unpriced">金額未入力が${t.unp}件あり、予定価格で仮に計算しています</p>`:''}
+   ${todo.length?`<h2 class="sec">まだ（${todo.length}件）</h2>${todo.map(row).join('')}`:''}
+   ${bt.length?`<h2 class="sec">買った（${bt.length}件）</h2>${bt.map(row).join('')}`:''}
+   ${mine.length?'':'<p class="hint">あなたの分の欲しいものはまだありません</p>'}
+   <p class="hint">売り切れ・見送りにしたものは入れていません。何人かで欲しい物は、あなたの割り分だけを数えています。</p>
+   <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);
 }
 function areaHl(a){const c=circle(V.hlCircle);if(!c||c.mapId)return false;return a.label&&spaceKey(c.space).startsWith(spaceKey(a.label));}
 function afterMap(){
@@ -918,7 +951,7 @@ function lineText(){
     t+=`${c.space||'―'} ${c.name}（${mname(c.assignee)}・${CST[c.status||'todo']}）\n`;
     for(const i of its)t+=`　・${i.name}${i.priority==1?'★':''}\n`;}
   if(so.length){t+=`【売り切れ】\n`;for(const i of so){const c=circle(i.circleId);t+=`${c?c.space+' ':''}${i.name} → ${compText(i)}\n`;}}
-  t+=`全体の予算残り ${yen(totalBudgetLeft())}`;
+  {const a=allTotals();t+=`全体の合計 ${yen(a.plan)}（買った ${yen(a.bought)}・まだ ${yen(a.left)}）`;}
   return t;
 }
 async function copy(t,msg){try{await navigator.clipboard.writeText(t);toast(msg||'コピーしました');}catch(e){sheet(`<h3>コピーしてください</h3><textarea style="width:100%;height:50vh;font-size:13px">${esc(t)}</textarea><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);}}
@@ -1102,6 +1135,13 @@ document.addEventListener('click',async e=>{
   case 'dockClose':V.sel=null;render();break;
   case 'menuImg':{const c=circle(id);sheet(`<h3>お品書き：${esc(c.name)}</h3><img class="big-img" data-img="${c.menuImg}" alt="お品書き"><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
   case 'mapMenu':sheet(`<h3>地図のメニュー</h3><button class="btn block primary" style="margin-bottom:8px" data-act="saveMapImg">この地図を画像で保存（四角つき）</button><p class="hint" id="offline-st" style="margin:0 0 10px">オフライン準備を確認中…</p><button class="btn block" style="margin-bottom:8px" data-act="addMap">＋ 地図を追加</button><button class="btn block" style="margin-bottom:8px" data-act="editMap">この地図の設定・削除</button><button class="btn block" style="margin-bottom:8px" data-act="toggleLeft">${V.onlyLeft?'完了したサークルも表示する':'残りだけ表示する'}</button><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);offlineStatus().then(t=>{const e=$('#offline-st');if(e)e.textContent=t});break;
+  case 'myTotal':mySheet();break;
+  case 'allTotal':{const a=allTotals();
+    sheet(`<h3>全体の合計${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>
+     <div class="mysum"><div>合計（予定）<b>${yen(a.plan)}</b></div><div>買った<b>${yen(a.bought)}</b></div><div>まだ<b>${yen(a.left)}</b></div></div>
+     <h2 class="sec">メンバーごと</h2>${S.members.map(m=>{const t=myTotals(m.id);return `<div class="myrow"><span class="n"><b>${esc(m.name)}</b><span class="hint" style="margin:0"> 買った ${yen(t.bought)}・まだ ${yen(t.left)}</span></span><span class="a">${yen(t.plan)}</span></div>`}).join('')}
+     <p class="hint">売り切れ・見送りにしたものは入れていません。何人かで欲しい物は、メンバーごとでは割り分で数えています。</p>
+     <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
   case 'onlyMine':V.onlyMine=!V.onlyMine;render();toast(V.onlyMine?'自分の担当だけ表示しています':'全員の担当を表示しています');break;
   case 'saveMapImg':saveMapImage();break;
   case 'toggleLeft':V.onlyLeft=!V.onlyLeft;closeSheet();render();break;
