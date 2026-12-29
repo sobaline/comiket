@@ -239,7 +239,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-29b';
+const APP_VER='2026-12-30a';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -505,7 +505,7 @@ function debts(){ // requester が buyer にいくら払うか
   for(const i of S.items){ if(i.status!=='bought'||!i.buyer)continue;
    for(const r of reqs(i)){ if(r===i.buyer)continue;
     const k=r+'>'+i.buyer; (m[k]=m[k]||{from:r,to:i.buyer,amount:0,lines:[]}); m[k].amount+=shareOf(i,r);
-    const c=circle(i.circleId); m[k].lines.push((c?c.name+' ':'')+i.name+(reqs(i).length>1?`（${reqs(i).length}人で割り勘）`:''));}}
+    const c=circle(i.circleId); m[k].lines.push((c?c.name+' ':'')+i.name+' '+yen(shareOf(i,r)));}}
   return Object.values(m).sort((a,b)=>b.amount-a.amount);
 }
 
@@ -733,20 +733,40 @@ async function saveMapImage(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();closeSheet();toast('画像を保存しました');
 }
 function mySheet(){
+  const seg=`<div class="seg" style="display:flex;margin:0 0 10px"><button style="flex:1" data-act="myMine" class="${V.myView!=='bought'?'on':''}">自分の分</button><button style="flex:1" data-act="myBought" class="${V.myView==='bought'?'on':''}">自分が買ったもの</button></div>`;
+  if(V.myView==='bought')return myBoughtSheet(seg);
   const t=myTotals(ME),b=Number(member(ME)?.budget)||0;
   const mine=S.items.filter(i=>reqs(i).includes(ME)&&inDay(circle(i.circleId))&&(i.status==='todo'||i.status==='bought'));
   const ord={todo:0,bought:1};mine.sort((a,b)=>ord[a.status]-ord[b.status]||cmpSpace(circle(a.circleId)||{},circle(b.circleId)||{}));
   const row=i=>{const c=circle(i.circleId),n=reqs(i).length,v=(i.status==='bought'?itemTotal(i):planned(i))/n;
-    return `<div class="myrow"><span class="n">${c?`<b>${esc(c.space||'―')}</b> ${esc(c.name)} `:''}${esc(i.name)}${n>1?`<span class="hint" style="margin:0">（${n}人で割り勘）</span>`:''}${i.status==='bought'&&unpriced(i)?' <span class="unpriced">金額未入力</span>':''}</span><span class="a">${yen(v)}</span></div>`};
+    return `<div class="myrow"><span class="n">${c?`<b>${esc(c.space||'―')}</b> ${esc(c.name)} `:''}${esc(i.name)}${n>1?`<span class="hint" style="margin:0">（全体 ${yen(i.status==='bought'?itemTotal(i):planned(i))}）</span>`:''}${i.status==='bought'&&unpriced(i)?' <span class="unpriced">金額未入力</span>':''}</span><span class="a">${yen(v)}</span></div>`};
   const todo=mine.filter(i=>i.status==='todo'),bt=mine.filter(i=>i.status==='bought');
-  sheet(`<h3>${esc(mname(ME))}の分${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>
+  sheet(`<h3>${esc(mname(ME))}の分${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>${seg}
    <div class="mysum"><div>合計（予定）<b>${yen(t.plan)}</b></div><div>買った<b>${yen(t.bought)}</b></div><div>まだ<b>${yen(t.left)}</b></div></div>
    ${b>0?`<p class="hint" style="margin-top:-4px">予算 ${yen(b)}・残り <span class="${budgetLeft(ME)<0?'negt':''}">${yen(budgetLeft(ME))}</span>（全日の合計で計算）</p>`:''}
    ${t.unp?`<p class="hint unpriced">金額未入力が${t.unp}件あり、予定価格で仮に計算しています</p>`:''}
    ${todo.length?`<h2 class="sec">まだ（${todo.length}件）</h2>${todo.map(row).join('')}`:''}
    ${bt.length?`<h2 class="sec">買った（${bt.length}件）</h2>${bt.map(row).join('')}`:''}
    ${mine.length?'':'<p class="hint">あなたの分の欲しいものはまだありません</p>'}
-   <p class="hint">売り切れ・見送りにしたものは入れていません。何人かで欲しい物は、あなたの割り分だけを数えています。</p>
+   <p class="hint">売り切れ・見送りにしたものは入れていません。何人かで欲しい物は、右の金額があなたの分です。</p>
+   <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);
+}
+function myBoughtSheet(seg){
+  const bt=S.items.filter(i=>i.status==='bought'&&i.buyer===ME&&inDay(circle(i.circleId)));
+  bt.sort((a,b)=>cmpSpace(circle(a.circleId)||{},circle(b.circleId)||{}));
+  const tot=bt.reduce((x,i)=>x+itemTotal(i),0),own=bt.reduce((x,i)=>x+shareOf(i,ME),0),unp=bt.filter(unpriced).length;
+  // だれの分か：人ごとの金額
+  const per={};bt.forEach(i=>reqs(i).forEach(r=>{per[r]=(per[r]||0)+shareOf(i,r)}));
+  const who=Object.keys(per).sort((a,b)=>per[b]-per[a]).map(r=>`${esc(r===ME?'自分':mname(r))} ${yen(per[r])}`).join('・');
+  const row=i=>{const c=circle(i.circleId),rs=reqs(i);
+    const forTxt=rs.length?rs.map(r=>esc(r===ME?'自分':mname(r))+(rs.length>1?' '+yen(shareOf(i,r)):'')).join('・'):'';
+    return `<div class="myrow"><span class="n">${c?`<b>${esc(c.space||'―')}</b> ${esc(c.name)} `:''}${esc(i.name)}${forTxt?`<span class="hint" style="margin:0;display:block">${forTxt}の分</span>`:''}${unpriced(i)?' <span class="unpriced">金額未入力</span>':''}</span><span class="a">${yen(itemTotal(i))}</span></div>`};
+  sheet(`<h3>${esc(mname(ME))}が買ったもの${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>${seg}
+   <div class="mysum"><div>払った合計<b>${yen(tot)}</b></div><div>うち自分の分<b>${yen(own)}</b></div><div>人の分<b>${yen(tot-own)}</b></div></div>
+   ${who?`<p class="hint" style="margin-top:-4px">だれの分：${who}</p>`:''}
+   ${unp?`<p class="hint unpriced">金額未入力が${unp}件あり、予定価格で仮に計算しています</p>`:''}
+   ${bt.length?`<h2 class="sec">買ったもの（${bt.length}件）</h2>${bt.map(row).join('')}`:'<p class="hint">あなたが「買えた」にしたものはまだありません</p>'}
+   <p class="hint">あなたが「買えた」を押した（払った）ものです。だれの分かに関係なく全部出します。</p>
    <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);
 }
 /* ---- 成績：成功率・貢献率 ---- */
@@ -1179,7 +1199,9 @@ document.addEventListener('click',async e=>{
   case 'dockClose':V.sel=null;render();break;
   case 'menuImg':{const c=circle(id);sheet(`<h3>お品書き：${esc(c.name)}</h3><img class="big-img" data-img="${c.menuImg}" alt="お品書き"><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
   case 'mapMenu':sheet(`<h3>地図のメニュー</h3><button class="btn block primary" style="margin-bottom:8px" data-act="saveMapImg">この地図を画像で保存（四角つき）</button><p class="hint" id="offline-st" style="margin:0 0 10px">オフライン準備を確認中…</p><button class="btn block" style="margin-bottom:8px" data-act="addMap">＋ 地図を追加</button><button class="btn block" style="margin-bottom:8px" data-act="editMap">この地図の設定・削除</button><button class="btn block" style="margin-bottom:8px" data-act="toggleLeft">${V.onlyLeft?'完了したサークルも表示する':'残りだけ表示する'}</button><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);offlineStatus().then(t=>{const e=$('#offline-st');if(e)e.textContent=t});break;
-  case 'myTotal':mySheet();break;
+  case 'myTotal':V.myView='mine';mySheet();break;
+  case 'myMine':V.myView='mine';mySheet();break;
+  case 'myBought':V.myView='bought';mySheet();break;
   case 'allTotal':{const a=allTotals();
     sheet(`<h3>全体の合計${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>
      <div class="mysum"><div>合計（予定）<b>${yen(a.plan)}</b></div><div>買った<b>${yen(a.bought)}</b></div><div>まだ<b>${yen(a.left)}</b></div></div>
