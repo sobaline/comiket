@@ -187,13 +187,15 @@ nav.tabs button .ic{position:relative}
 .c-items .item{padding-left:10px}.c-items .item:first-child{border-top:0}
 .c-items .item .acts.big{gap:6px;grid-template-columns:1.3fr 1fr 1fr}.c-items .item .acts.big button{font-size:15px;white-space:nowrap;letter-spacing:-.02em}
 .dk-assign{font:inherit;font-size:13px;font-weight:700;padding:3px 6px;border-radius:8px;border:1px solid var(--line);background:#fff;max-width:9em}
+.mapsum{display:flex;align-items:baseline;gap:8px;width:100%;font:inherit;font-size:13px;color:var(--sub);background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px 10px;margin-bottom:6px;text-align:left;cursor:pointer}
+.mapsum b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}.mapsum span{margin-left:auto;white-space:nowrap}
 .dk-links{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
 .dk-links a{text-decoration:none;color:inherit}
 .fullbar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:46;display:flex;gap:6px}
 .fullbar .btn{box-shadow:0 2px 8px rgba(0,0,0,.25)}
 header.top.compact .stats{margin-top:4px}
 header.top.compact .stat{padding:2px 8px;display:flex;justify-content:space-between;align-items:baseline;gap:4px}
-header.top.compact .stat .v{font-size:14px;white-space:nowrap}
+header.top.compact .stat .v{font-size:14px;white-space:nowrap}header.top.compact .stat .k{white-space:nowrap}
 header.top.compact .syncbar{margin-top:3px}
 .pin.hl .dot{box-shadow:0 0 0 1px #fff,0 0 0 4px rgba(0,0,0,.6),inset 0 0 0 1px #fff}
 .pop{position:absolute;transform:translate(-50%,calc(-100% - 12px));background:#fff;border-radius:10px;box-shadow:0 3px 12px rgba(0,0,0,.3);padding:7px 10px;font-size:13px;white-space:nowrap;z-index:5;display:flex;align-items:center;gap:8px}
@@ -233,7 +235,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-27b';
+const APP_VER='2026-12-29a';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -474,6 +476,15 @@ function allTotals(){let plan=0,bought=0,left=0;
   for(const i of S.items){if(!inDay(circle(i.circleId)))continue;
     if(i.status==='bought'){const v=itemTotal(i);bought+=v;plan+=v}else if(i.status==='todo'){const v=planned(i);left+=v;plan+=v}}
   return {plan,bought,left}}
+// 地図ごとの合計。mapId=null は地図に置いていないサークル。mineOnly のときは自分の担当サークルだけ（自分が払う予定の額）
+function mapTotals(mapId,mineOnly){let plan=0,bought=0,left=0,n=0;
+  for(const c of S.circles){if((c.mapId||null)!==mapId||!inDay(c))continue;if(mineOnly&&c.assignee!==ME)continue;n++;
+    for(const i of itemsOf(c.id)){if(i.status==='bought'){const v=itemTotal(i);bought+=v;plan+=v}else if(i.status==='todo'){const v=planned(i);left+=v;plan+=v}}}
+  return {plan,bought,left,n}}
+function mapTotalsHtml(){
+  const rows=S.maps.filter(m=>V.day==='all'||!m.day||m.day===V.day).map(m=>({label:(m.day?m.day+' ':'')+m.label,t:mapTotals(m.id),me:mapTotals(m.id,true),cur:m.id===V.mapId}));
+  const un=mapTotals(null);if(un.n)rows.push({label:'地図に置いていないサークル',t:un,me:mapTotals(null,true)});
+  return rows.map(r=>`<div class="myrow"><span class="n">${r.cur?'▶ ':''}<b>${esc(r.label)}</b><span class="hint" style="margin:0"> ${r.t.n}サークル・買った ${yen(r.t.bought)}・まだ ${yen(r.t.left)}${r.me.n?`<br>うち自分の担当 ${yen(r.me.plan)}（まだ ${yen(r.me.left)}）`:''}</span></span><span class="a">${yen(r.t.plan)}</span></div>`).join('')}
 function totalBudgetLeft(){return S.members.reduce((a,m)=>a+budgetLeft(m.id),0)}
 function spaceKey(s){return String(s||'').normalize('NFKC').replace(/[\s-]/g,'')}
 function cmpSpace(a,b){return spaceKey(a.space).localeCompare(spaceKey(b.space),'ja',{numeric:true})}
@@ -628,7 +639,9 @@ function mapHtml(){
   const showDock=sel&&sel.mapId===m.id;
   const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i style="border-color:var(--pin-p3)"></i>余裕</span><span><i style="border-color:var(--pin-p4)"></i>期待値</span><span><i class="dot3" style="border-color:#555"></i>向かってる</span><span><i style="border-color:var(--s-queue);box-shadow:0 0 0 1px rgba(0,0,0,.5)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}${V.onlyMine?'<span><b>（自分の担当だけ表示中）</b></span>':''}</div>`;
   const ov=`<div class="mapov ${V.full?'full':''}"><button class="btn small ${V.onlyMine?'primary':''}" data-act="onlyMine" aria-pressed="${V.onlyMine?'true':'false'}">自分の担当</button><button class="btn small" data-act="zoom" data-v="-1" aria-label="縮小">－</button><button class="btn small" data-act="zoom" data-v="1" aria-label="拡大">＋</button><button class="btn small primary" data-act="full">${V.full?'閉じる':'全画面'}</button></div>`;
-  return row+extra+`<div class="mapzone">
+  const mt=mapTotals(m.id,!!V.onlyMine);
+  const sumBar=`<button class="mapsum" data-act="mapTotals">${V.onlyMine?'この地図の自分の担当':'この地図の合計'} <b>${yen(mt.plan)}</b><span>まだ ${yen(mt.left)} ›</span></button>`;
+  return row+extra+sumBar+`<div class="mapzone">
    <div class="mapwrap ${V.full?'full':''} ${V.mapMode==='place'?'placing':''}" id="mapwrap"><div class="mapinner" id="mapinner" style="width:${(V.zooms[m.id]||1)*100}%;${ASPECT[m.id]?`aspect-ratio:1/${ASPECT[m.id]}`:''}">
      <img id="mapimg" data-img="${m.img}" alt="${esc(m.label)}">
      ${(m.areas||[]).map(a=>`<div class="area ${areaHl(a)?'hl':''}" style="left:${a.x*100}%;top:${a.y*100}%" data-act="area" data-id="${a.id}">${esc(a.label)}</div>`).join('')}
@@ -1139,9 +1152,13 @@ document.addEventListener('click',async e=>{
   case 'allTotal':{const a=allTotals();
     sheet(`<h3>全体の合計${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>
      <div class="mysum"><div>合計（予定）<b>${yen(a.plan)}</b></div><div>買った<b>${yen(a.bought)}</b></div><div>まだ<b>${yen(a.left)}</b></div></div>
+     ${S.maps.length?`<h2 class="sec">地図ごと</h2>${mapTotalsHtml()}`:''}
      <h2 class="sec">メンバーごと</h2>${S.members.map(m=>{const t=myTotals(m.id);return `<div class="myrow"><span class="n"><b>${esc(m.name)}</b><span class="hint" style="margin:0"> 買った ${yen(t.bought)}・まだ ${yen(t.left)}</span></span><span class="a">${yen(t.plan)}</span></div>`}).join('')}
      <p class="hint">売り切れ・見送りにしたものは入れていません。何人かで欲しい物は、メンバーごとでは割り分で数えています。</p>
      <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
+  case 'mapTotals':sheet(`<h3>地図ごとの合計${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>${mapTotalsHtml()||'<p class="hint">地図がまだありません</p>'}
+    <p class="hint">その地図に置いたサークルの欲しい物の合計です（売り切れ・見送りは除く）。「自分の担当」は、自分が買いに行くサークルの分で、だれの分かは問いません。</p>
+    <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;
   case 'onlyMine':V.onlyMine=!V.onlyMine;render();toast(V.onlyMine?'自分の担当だけ表示しています':'全員の担当を表示しています');break;
   case 'saveMapImg':saveMapImage();break;
   case 'toggleLeft':V.onlyLeft=!V.onlyLeft;closeSheet();render();break;
