@@ -240,7 +240,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-30c';
+const APP_VER='2026-12-30d';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -452,8 +452,10 @@ async function rotateBlob(blob){
 }
 
 /* ========= 集計 ========= */
-function unpriced(i){return i.status==='bought'&&(i.actual==null||i.actual==='')}
-function itemTotal(i){return i.status!=='bought'?0:(unpriced(i)?planned(i):(Number(i.actual)||0))}
+// 金額を入れていない「買えた」は、登録した予定価格（値段×個数）をそのまま使う。確認なし
+function noActual(i){return i.actual==null||i.actual===''}
+function unpriced(i){return false}
+function itemTotal(i){return i.status!=='bought'?0:(noActual(i)?planned(i):(Number(i.actual)||0))}
 function planned(i){return (Number(i.price)||0)*(Number(i.qty)||1)}
 const LS_DAY='comiket-shoplist-day';
 let ASPECT={};try{ASPECT=JSON.parse(lsGet('comiket-aspect')||'{}')||{}}catch(e){}
@@ -622,7 +624,7 @@ function itemRow(i,noThumb){
      <div class="sm">${yen(planned(i))}${(Number(i.qty)||1)>1?'（'+i.qty+'個）':''}・${esc(reqNames(i).join('・')||'未定')}の分${reqs(i).length>1?'（'+reqs(i).length+'人）':''}</div>
      ${comp?`<div class="comp ${i.status==='soldout'?'alert':''}">${esc(comp)}</div>`:''}
      ${todo?`<div class="acts big"><button class="buy" data-act="buy" data-id="${i.id}">買えた</button><button class="so" data-act="soldout" data-id="${i.id}">売り切れ</button><button data-act="skip" data-id="${i.id}">見送り</button></div>`
-       :`<div class="acts"><span class="pill ${i.status}">${IST[i.status]}</span>${i.status==='bought'?`<span class="sm ${unpriced(i)?'unpriced':''}">${unpriced(i)?'金額未入力（予定 '+yen(planned(i))+' で仮計算）':yen(i.actual)}・${esc(mname(i.buyer))}が支払い</span><button data-act="editBuy" data-id="${i.id}">${unpriced(i)?'金額を入れる':'金額・払った人'}</button>`:''}<button data-act="undo" data-id="${i.id}">戻す</button></div>`}
+       :`<div class="acts"><span class="pill ${i.status}">${IST[i.status]}</span>${i.status==='bought'?`<span class="sm ${unpriced(i)?'unpriced':''}">${yen(itemTotal(i))}・${esc(mname(i.buyer))}が支払い</span><button data-act="editBuy" data-id="${i.id}">${unpriced(i)?'金額を入れる':'金額・払った人'}</button>`:''}<button data-act="undo" data-id="${i.id}">戻す</button></div>`}
    </div></div>`;
 }
 
@@ -745,7 +747,7 @@ function mySheet(){
   sheet(`<h3>${esc(mname(ME))}の分${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>${seg}
    <div class="mysum"><div>合計（予定）<b>${yen(t.plan)}</b></div><div>買った<b>${yen(t.bought)}</b></div><div>まだ<b>${yen(t.left)}</b></div></div>
    ${b>0?`<p class="hint" style="margin-top:-4px">予算 ${yen(b)}・残り <span class="${budgetLeft(ME)<0?'negt':''}">${yen(budgetLeft(ME))}</span>（全日の合計で計算）</p>`:''}
-   ${t.unp?`<p class="hint unpriced">金額未入力が${t.unp}件あり、予定価格で仮に計算しています</p>`:''}
+   ${t.unp?`<p class="hint unpriced">値段0円が${t.unp}件あり、予定価格で仮に計算しています</p>`:''}
    ${todo.length?`<h2 class="sec">まだ（${todo.length}件）</h2>${todo.map(row).join('')}`:''}
    ${bt.length?`<h2 class="sec">買った（${bt.length}件）</h2>${bt.map(row).join('')}`:''}
    ${mine.length?'':'<p class="hint">あなたの分の欲しいものはまだありません</p>'}
@@ -844,8 +846,8 @@ function payHtml(){
   const per=S.members.map(m=>{const paid=S.items.filter(i=>i.status==='bought'&&i.buyer===m.id).reduce((a,i)=>a+reqs(i).filter(r=>r!==m.id).reduce((x,r)=>x+shareOf(i,r),0),0);
     const owe=S.items.filter(i=>i.status==='bought'&&i.buyer&&i.buyer!==m.id).reduce((a,i)=>a+shareOf(i,m.id),0);
     return {m,paid,owe,spent:spentBy(m.id)}});
-  const up=S.items.filter(unpriced);
-  return `${up.length?`<div class="card" style="padding:10px 12px;border-color:#f0c36d;background:#fff8e6"><b class="unpriced">金額未入力 ${up.length}件</b><div class="hint" style="margin:2px 0 6px">予定価格で仮に計算しています。あとで入れてください。</div>
+  const up=S.items.filter(i=>i.status==='bought'&&!(itemTotal(i)>0)); // 値段が0円のまま買えたになっている物だけ知らせる
+  return `${up.length?`<div class="card" style="padding:10px 12px;border-color:#f0c36d;background:#fff8e6"><b class="unpriced">値段が0円の買った物 ${up.length}件</b><div class="hint" style="margin:2px 0 6px">値段が登録されていないので0円で計算しています。金額を入れてください。</div>
    ${up.map(i=>{const c=circle(i.circleId);return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0"><span>${esc(c?c.space+' ':'')}${esc(i.name)}</span><button class="btn small" data-act="editBuy" data-id="${i.id}">金額を入れる</button></div>`}).join('')}</div>`:''}
   <button class="btn block" style="margin-bottom:6px" data-act="stats">成績を見る（成功率・貢献率）</button>
   <h2 class="sec" style="margin-top:4px">立て替え（だれがだれの分を払ったか）</h2>
@@ -855,7 +857,7 @@ function payHtml(){
   <table class="t"><tr><th>名前</th><th style="text-align:right">使った額</th><th style="text-align:right">立て替えた</th><th style="text-align:right">立て替えてもらった</th></tr>
   ${per.map(p=>`<tr><td>${esc(p.m.name)}</td><td class="n">${yen(p.spent)}</td><td class="n">${yen(p.paid)}</td><td class="n">${yen(p.owe)}</td></tr>`).join('')}</table>
   <h2 class="sec">割り勘アプリへ</h2>
-  <p class="hint">金額を入力した買った物を「払った人・金額・対象者」の形で書き出します。立て替えに加えて、自分の分を自分で買った物も家計簿用に入ります（金額未入力のものは入りません）。毎回全部まとめて書き出してかまいません。割り勘アプリ側で、登録済みのものは飛ばされ、金額などを直したものだけ「変更あり」になります。<br>メンバー名を割り勘アプリと同じにしておくと、貼り付けたときに名前の対応を選ぶ手間がなくなります（設定タブで変えられます）。</p>
+  <p class="hint">買った物を「払った人・金額・対象者」の形で書き出します。立て替えに加えて、自分の分を自分で買った物も家計簿用に入ります（金額は登録した値段×個数。「金額・払った人」で直した物はその金額）。毎回全部まとめて書き出してかまいません。割り勘アプリ側で、登録済みのものは飛ばされ、金額などを直したものだけ「変更あり」になります。<br>メンバー名を割り勘アプリと同じにしておくと、貼り付けたときに名前の対応を選ぶ手間がなくなります（設定タブで変えられます）。</p>
   <div class="toolbar"><button class="btn small" data-act="payText">文章でコピー</button><button class="btn small primary" data-act="payTsv">割り勘アプリ用の文字列をコピー</button><button class="btn small" data-act="payJson">データ（JSON）をコピー</button><button class="btn small" data-act="payCsv">CSVを保存</button></div>`;
 }
 function payRecords(){
@@ -984,7 +986,7 @@ function itemForm(i,circleId){
 }
 function buyForm(i){
   sheet(`<h3>買えた：${esc(i.name)}</h3>
-  <div class="f"><label>実際の金額（合計）</label><input type="number" inputmode="numeric" id="bf-amt" placeholder="予定 ${planned(i)}円" value="${unpriced(i)?'':esc(i.actual)}"></div>
+  <div class="f"><label>実際の金額（合計）</label><input type="number" inputmode="numeric" id="bf-amt" placeholder="予定 ${planned(i)}円" value="${esc(noActual(i)?planned(i):i.actual)}"></div>
   <p class="hint" style="margin-top:-6px">予定どおりなら <button class="btn small" data-act="bfPlanned">${yen(planned(i))} を入れる</button></p>
   <div class="f"><label>払った人</label><select id="bf-buyer">${memberOpts(i.buyer||ME,false)}</select></div>
   <p class="hint">${esc(reqNames(i).join('・'))}の分です${reqs(i).length>1?`（${reqs(i).length}人で均等に割ります）`:''}。払った人が違えば立て替えとして記録されます。</p>
@@ -1159,7 +1161,7 @@ document.addEventListener('click',async e=>{
     touch(i);save();const cid=i.circleId;closeSheet();render();if(V.tab!=='map')circleDetail(circle(cid));break;}
   case 'delItem':{const i=S.items.find(x=>x.id===sheetCtx.itemId);if(!await ask('この欲しいものを削除しますか？'))break;await imgDel(i.img);S.items=S.items.filter(x=>x.id!==i.id);save();closeSheet();render();if(V.tab!=='map')circleDetail(circle(i.circleId));break;}
   case 'undoLast':{const f=undoFn;undoFn=null;if(f)f();break;}
-  case 'buy':{const o=snap(it);it.boughtAt=Date.now();it.status='bought';it.actual=null;it.buyer=ME;touch(it);save();render();toast('買えた（金額はあとで）',undoTo(it,o));break;}
+  case 'buy':{const o=snap(it);it.boughtAt=Date.now();it.status='bought';it.actual=null;it.buyer=ME;touch(it);save();render();toast('買えた（'+yen(planned(it))+'）',undoTo(it,o));break;}
   case 'editBuy':buyForm(it);break;
   case 'bfPlanned':{const i=S.items.find(x=>x.id===sheetCtx.itemId);$('#bf-amt').value=planned(i);break;}
   case 'buySave':{const i=S.items.find(x=>x.id===sheetCtx.itemId);if(!i){toast('この欲しいものはほかの人が削除していました');closeSheet();render();break;}
@@ -1248,11 +1250,11 @@ document.addEventListener('click',async e=>{
   case 'payText':{const ds=debts();copy(ds.length?'【立て替え】\n'+ds.map(d=>`${mname(d.from)} → ${mname(d.to)} に ${yen(d.amount)}（${d.lines.join('、')}）`).join('\n'):'立て替えはありません');break;}
   case 'payTsv':{
     // 書き出すのは「実際に払った金額が入っている買った物」だけ（自分の分を自分で買った物も家計簿用に含める）。IDは品物ごとに固定
-    const rows=S.items.filter(i=>i.status==='bought'&&!unpriced(i)&&i.buyer&&reqs(i).length);
-    const skipped=S.items.filter(i=>unpriced(i)&&i.buyer&&reqs(i).length).length;
+    const rows=S.items.filter(i=>i.status==='bought'&&itemTotal(i)>0&&i.buyer&&reqs(i).length);
+    const skipped=S.items.filter(i=>i.status==='bought'&&!(itemTotal(i)>0)&&i.buyer&&reqs(i).length).length;
     const t='#割り勘一括登録 v1\n#イベント\t'+(S.event.name||'コミケ').replace(/[\t\n]/g,' ')+'\n#払った人\t金額\t対象者\tメモ\tID\t日付\n'+rows.map(i=>{const c=circle(i.circleId);
-      return [mname(i.buyer),Number(i.actual)||0,reqNames(i).join('/'),`${c?(c.day?c.day+' ':'')+c.space+' '+c.name+' ':''}${i.name}`,'ck-'+i.id,ymd(i.boughtAt||i.updatedAt||Date.now())].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')}).join('\n');
-    copy(t,skipped?`${rows.length}件をコピーしました（金額未入力の${skipped}件は入れていません）`:`${rows.length}件をコピーしました`);break;}
+      return [mname(i.buyer),itemTotal(i),reqNames(i).join('/'),`${c?(c.day?c.day+' ':'')+c.space+' '+c.name+' ':''}${i.name}`,'ck-'+i.id,ymd(i.boughtAt||i.updatedAt||Date.now())].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')}).join('\n');
+    copy(t,skipped?`${rows.length}件をコピーしました（金額0円の${skipped}件は入れていません）`:`${rows.length}件をコピーしました`);break;}
   case 'payJson':copy(JSON.stringify({source:'comiket-shoplist',event:S.event.name,payments:payRecords()},null,1),'割り勘アプリ用のデータをコピーしました');break;
   case 'payCsv':download('立て替え.csv','﻿払った人,金額,対象者,メモ\n'+payRecords().map(r=>[r.payer,r.amount,r.participants.join('/'),r.memo].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv');break;
   case 'stAdd':$('#st-m').insertAdjacentHTML('beforeend',`<div class="mrow"><input type="text" placeholder="名前"><input class="bud" type="number" inputmode="numeric" placeholder="予算(円)"></div>`);break;
