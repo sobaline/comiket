@@ -133,6 +133,7 @@ html.lock,body.lock{overflow:hidden;overscroll-behavior:none;height:100%}
 .mapleg i{display:inline-block;width:13px;height:13px;border-radius:2px;margin-right:3px;vertical-align:-1px;border:2.5px solid}
 .mapleg i.dash{border-style:dashed}.mapleg i.dot3{border-style:dotted;border-width:3px}
 .dockspace{height:45vh}
+.mapspace-top{height:150px} /* 上のボタンに隠れないよう、地図の上にも余白 */
 .dock{position:absolute;left:0;right:0;bottom:0;z-index:6;max-height:56%;overflow:auto;overscroll-behavior:contain;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.25)}
 .dock.full{position:fixed;z-index:48;max-height:55dvh;padding-bottom:env(safe-area-inset-bottom)}
 .dk-head{display:flex;align-items:flex-start;gap:8px;padding:12px 12px 8px;position:sticky;top:0;background:#fff;z-index:1}
@@ -239,7 +240,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-30b';
+const APP_VER='2026-12-30c';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -646,7 +647,7 @@ function mapHtml(){
   const mt=mapTotals(m.id,!!V.onlyMine);
   const sumBar=`<button class="mapsum" data-act="mapTotals">${V.onlyMine?'この地図の自分の担当':'この地図の合計'} <b>${yen(mt.plan)}</b><span>まだ ${yen(mt.left)} ›</span></button>`;
   return row+extra+sumBar+`<div class="mapzone">
-   <div class="mapwrap ${V.full?'full':''} ${V.mapMode==='place'?'placing':''}" id="mapwrap"><div class="mapinner" id="mapinner" style="width:${(V.zooms[m.id]||1)*100}%;${ASPECT[m.id]?`aspect-ratio:1/${ASPECT[m.id]}`:''}">
+   <div class="mapwrap ${V.full?'full':''} ${V.mapMode==='place'?'placing':''}" id="mapwrap"><div class="mapspace-top"></div><div class="mapinner" id="mapinner" style="width:${(V.zooms[m.id]||1)*100}%;${ASPECT[m.id]?`aspect-ratio:1/${ASPECT[m.id]}`:''}">
      <img id="mapimg" data-img="${m.img}" alt="${esc(m.label)}">
      ${(m.areas||[]).map(a=>`<div class="area ${areaHl(a)?'hl':''}" style="left:${a.x*100}%;top:${a.y*100}%" data-act="area" data-id="${a.id}">${esc(a.label)}</div>`).join('')}
      ${pinGroups(m).map(g=>{const hl=g.some(c=>V.hlCircle===c.id||V.sel===c.id);const st=groupState(g);const x=g.reduce((a,c)=>a+c.x,0)/g.length,y=g.reduce((a,c)=>a+c.y,0)/g.length;
@@ -809,7 +810,7 @@ function afterMap(){
   const restore=()=>{const w=$('#mapwrap');if(!w)return;
     if(V.scrollHl){const p=inner.querySelector('.pin.hl')||inner.querySelector('.area.hl');if(p&&img.naturalWidth){p.scrollIntoView({block:'center',inline:'center'});V.scrollHl=false;V.mapScroll={id:m0.id,x:w.scrollLeft,y:w.scrollTop};}}
     else if(V.mapScroll&&V.mapScroll.id===m0.id){w.scrollLeft=V.mapScroll.x;w.scrollTop=V.mapScroll.y;}
-    if(V.selJust&&img.naturalWidth){const p=inner.querySelector('.pin.hl');if(p){const top=p.offsetTop-w.scrollTop;if(top>w.clientHeight*0.4)w.scrollTop=p.offsetTop-w.clientHeight*0.25;}V.selJust=false;V.mapScroll={id:m0.id,x:w.scrollLeft,y:w.scrollTop};}};
+    if(V.selJust&&img.naturalWidth){const p=inner.querySelector('.pin.hl');if(p){const pt=p.offsetTop+inner.offsetTop,top=pt-w.scrollTop;if(top>w.clientHeight*0.4||top<160)w.scrollTop=pt-w.clientHeight*0.25;}V.selJust=false;V.mapScroll={id:m0.id,x:w.scrollLeft,y:w.scrollTop};}};
   const learn=()=>{const w=$('#mapwrap');if(!img.naturalWidth||!w)return false;V.aspect=V.aspect||{};const a=img.naturalHeight/img.naturalWidth;const changed=Math.abs((V.aspect[m0.id]||0)-a)>0.001||V.wrapW!==w.clientWidth;V.aspect[m0.id]=a;V.wrapW=w.clientWidth;
     if(Math.abs((ASPECT[m0.id]||0)-a)>0.001){ASPECT[m0.id]=a;lsSet('comiket-aspect',JSON.stringify(ASPECT));inner.style.aspectRatio='1/'+a;}return changed;};
   img.addEventListener('load',()=>{V.restoring=true;fit();restore();doneRestoring();if(learn())render();});restore();if(img.naturalWidth)learn();
@@ -1032,9 +1033,9 @@ const ZMIN=1,ZMAX=8;let regroupT=null;
 function zoomTo(w,inner,m,z,cx,cy){ // cx,cy＝画面上の基準点（指の真ん中）
   z=Math.min(ZMAX,Math.max(ZMIN,z));const r=w.getBoundingClientRect();
   const px=cx-r.left,py=cy-r.top,ow=inner.offsetWidth,oh=inner.offsetHeight;
-  const fx=(w.scrollLeft+px)/ow,fy=(w.scrollTop+py)/oh;
+  const T=inner.offsetTop,fx=(w.scrollLeft+px)/ow,fy=(w.scrollTop+py-T)/oh;
   inner.style.width=z*100+'%';V.zooms[m.id]=z;
-  w.scrollLeft=fx*inner.offsetWidth-px;w.scrollTop=fy*inner.offsetHeight-py;
+  w.scrollLeft=fx*inner.offsetWidth-px;w.scrollTop=fy*inner.offsetHeight+T-py;
   V.mapScroll={id:m.id,x:w.scrollLeft,y:w.scrollTop};V.restoring=false;
   clearTimeout(regroupT);regroupT=setTimeout(()=>{if(!PINCH)renderSoon()},350); // 重なりのまとめ直し
 }
