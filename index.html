@@ -183,6 +183,7 @@ nav.tabs button .ic{position:relative}
 .rq span{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:600}
 .rq input:checked+span{background:var(--accent);color:#fff;border-color:var(--accent)}
 .rq input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.loot{padding:0;overflow:hidden}.loot-h{display:flex;gap:6px;align-items:baseline;padding:10px 12px}.loot-row{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-top:1px solid var(--line)}.c-items .loot-row:first-child{border-top:0}
 .c-body{display:grid;grid-template-columns:minmax(0,30%) minmax(0,1fr);border-top:1px solid var(--line)}
 .c-img{margin:10px 0 10px 12px;aspect-ratio:3/4;border-radius:10px;border:1px solid var(--line);background:#f3f3f3 center/contain no-repeat;cursor:zoom-in;align-self:start}
 .c-items .item{padding-left:10px}.c-items .item:first-child{border-top:0}
@@ -240,7 +241,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-31a';
+const APP_VER='2026-12-31b';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -928,13 +929,35 @@ function myCands(g){return S.cands.filter(x=>x.owner===ME&&(!g||candGroup(x)===g
 const starsHtml=(k,big)=>`<div class="stars ${big?'big':''}">${[1,2,3,4,5].map(n=>`<button class="${rateOf(k)>=n?'on':''}" data-act="candRate" data-id="${k.id}" data-v="${n}" aria-label="${n}">★</button>`).join('')}</div>`;
 function candHtml(){
   const f=V.candF||'new';let list=myCands(f);const mn=V.candMin||1;if(f==='rated')list=list.filter(k=>rateOf(k)>=mn);
+  const seg=`<div class="seg" style="margin-bottom:8px">${Object.entries(CF).map(([k,l])=>`<button data-candf="${k}" class="${f===k?'on':''}">${l} ${myCands(k).length}</button>`).join('')}<button data-candf="loot" class="${f==='loot'?'on':''}">戦利品 ${lootItems(ME).length}</button></div>`;
+  if(f==='loot')return seg+lootHtml();
   return `<div class="toolbar"><label class="btn primary small" style="cursor:pointer">＋ 画像をまとめて追加<input type="file" accept="image/*,application/pdf,.pdf" multiple id="cand-add" style="display:none"></label>
     ${myCands('new').length?`<button class="btn small" data-act="candSort">1枚ずつ評価する</button>`:''}</div>
   <p class="hint">ここはあなたの画面にだけ出ます。お品書きのスクショなどをためて、★1〜5で評価し、良いものから共有リストに登録してください。</p>
-  <div class="seg" style="margin-bottom:8px">${Object.entries(CF).map(([k,l])=>`<button data-candf="${k}" class="${f===k?'on':''}">${l} ${myCands(k).length}</button>`).join('')}</div>
+  ${seg}
   ${f==='rated'?`<div class="chips">${[1,2,3,4,5].map(n=>`<button class="chip ${mn===n?'on':''}" data-act="candMin" data-v="${n}">${n===1?'全部':n===5?'★5だけ':'★'+n+'以上'}</button>`).join('')}</div>`:''}
   ${list.length?`<div class="cgrid">${list.map(candCard).join('')}</div>`:`<div class="empty">${f==='new'?'「＋ 画像をまとめて追加」から入れてください':'ありません'}</div>`}
   ${f==='rated'&&myCands('rated').some(k=>rateOf(k)===1)?`<button class="btn small danger" data-act="candPurge">★1の候補を全部削除</button>`:''}`;
+}
+/* ---- 戦利品：買った物を画像つきで確認（金額と品物が合っているか） ---- */
+function lootItems(mid){return S.items.filter(i=>i.status==='bought'&&i.buyer===mid&&inDay(circle(i.circleId)))}
+function lootHtml(){
+  const mid=V.lootWho&&member(V.lootWho)?V.lootWho:ME;const its=lootItems(mid);
+  const tot=its.reduce((x,i)=>x+itemTotal(i),0);
+  const byC=new Map();its.forEach(i=>{const k=i.circleId||'';if(!byC.has(k))byC.set(k,[]);byC.get(k).push(i)});
+  const cs=[...byC.keys()].map(k=>circle(k)||{id:'',name:'（サークルなし）',space:''}).sort(cmpSpace);
+  const who=r=>r===mid?(mid===ME?'自分':mname(r)):mname(r);
+  return `<div class="chips">${S.members.map(m=>`<button class="chip ${m.id===mid?'on':''}" data-act="lootWho" data-id="${m.id}">${esc(m.id===ME?m.name+'（自分）':m.name)}</button>`).join('')}</div>
+  <div class="card" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:baseline"><span>${esc(mname(mid))}が買った物 <b>${its.length}件</b></span><span>払った合計 <b style="font-size:1.25em">${yen(tot)}</b></span></div>
+  <p class="hint">「買えた」を押した物です。画像を押すと大きくなります。金額が違うときは「直す」から変えてください。</p>
+  ${its.length?cs.map(c=>{const list=byC.get(c.id)||[];const sub=list.reduce((x,i)=>x+itemTotal(i),0);
+    const rows=list.map(i=>{const rs=reqs(i),q=Number(i.qty)||1;
+      return `<div class="loot-row"><div style="min-width:0;flex:1"><div><b>${esc(i.name)}</b>${q>1?` ×${q}`:''}</div>
+        <div class="hint" style="margin:0">${Number(i.price)?yen(Number(i.price))+(q>1?' ×'+q:'')+' ・ ':''}${rs.length?rs.map(r=>esc(who(r))+(rs.length>1?' '+yen(shareOf(i,r)):'')).join('・')+'の分':'だれの分か未設定'}</div></div>
+        <div style="text-align:right;flex:none"><b>${yen(itemTotal(i))}</b><br><button class="btn small" style="margin-top:2px" data-act="editBuy" data-id="${i.id}">直す</button></div></div>`}).join('');
+    return `<div class="card loot">${c.id?`<div class="loot-h"><b>${esc(c.space||'―')}</b> ${esc(c.name)}<span style="margin-left:auto">${yen(sub)}</span></div>`:''}
+      ${c.menuImg?`<div class="c-body"><div class="c-img" data-img="${c.menuImg}" data-act="menuImg" data-id="${c.id}"></div><div class="c-items">${rows}</div></div>`:rows}</div>`}).join('')
+  :`<div class="empty">${V.day!=='all'?esc(V.day)+'に':''}「買えた」にした物はまだありません</div>`}`;
 }
 function candCard(k){
   const c=k.circleId&&circle(k.circleId);
@@ -1204,6 +1227,7 @@ document.addEventListener('click',async e=>{
   case 'candDel':{if(!await ask('この候補を削除しますか？'))break;S.cands=S.cands.filter(x=>x.id!==id);save();closeSheet();render();break;}
   case 'candPurge':{const ones=myCands('rated').filter(k=>rateOf(k)===1);if(!await ask(`★1の候補 ${ones.length} 枚を削除しますか？`))break;const ids=new Set(ones.map(x=>x.id));S.cands=S.cands.filter(x=>!ids.has(x.id));save();render();break;}
   case 'dockClose':V.sel=null;render();break;
+  case 'lootWho':V.lootWho=id;render();break;
   case 'menuImg':{const c=circle(id);sheet(`<h3>お品書き：${esc(c.name)}</h3><img class="big-img" data-img="${c.menuImg}" alt="お品書き"><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
   case 'mapMenu':sheet(`<h3>地図のメニュー</h3><button class="btn block primary" style="margin-bottom:8px" data-act="saveMapImg">この地図を画像で保存（四角つき）</button><p class="hint" id="offline-st" style="margin:0 0 10px">オフライン準備を確認中…</p><button class="btn block" style="margin-bottom:8px" data-act="addMap">＋ 地図を追加</button><button class="btn block" style="margin-bottom:8px" data-act="editMap">この地図の設定・削除</button><button class="btn block" style="margin-bottom:8px" data-act="toggleLeft">${V.onlyLeft?'完了したサークルも表示する':'残りだけ表示する'}</button><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);offlineStatus().then(t=>{const e=$('#offline-st');if(e)e.textContent=t});break;
   case 'myTotal':V.myView='mine';mySheet();break;
