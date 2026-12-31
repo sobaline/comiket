@@ -241,7 +241,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-31d';
+const APP_VER='2026-12-31e';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -957,6 +957,35 @@ function candHtml(){
   ${list.length?`<div class="cgrid">${list.map(candCard).join('')}</div>`:`<div class="empty">${f==='new'?'「＋ 画像をまとめて追加」から入れてください':'ありません'}</div>`}
   ${f==='rated'&&myCands('rated').some(k=>rateOf(k)===1)?`<button class="btn small danger" data-act="candPurge">★1の候補を全部削除</button>`:''}`;
 }
+/* ---- 野良（リストにない物）を買ったときの簡単登録：買った人＝この端末の人、だれの分の指定がなければ本人の分 ---- */
+function noraForm(){
+  const d=V.day!=='all'?V.day:'';
+  sheet(`<h3>野良で買った物を登録</h3>
+   <div class="f"><label>品名</label><input type="text" id="nr-name" placeholder="例：新刊、アクスタ"></div>
+   <div class="f"><label>金額（払った合計）</label><input type="number" inputmode="numeric" id="nr-amt" placeholder="例：1000"></div>
+   <div class="f"><label>サークル名・スペース（なくてもOK）</label><div style="display:flex;gap:6px"><input type="text" id="nr-cname" placeholder="サークル名" style="flex:1"><input type="text" id="nr-space" placeholder="東ア18ab" style="flex:1"></div></div>
+   <div class="f"><label>日</label><select id="nr-day"><option value="">指定なし</option>${DAYS().map(x=>`<option ${x===d?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+   <div class="f"><label>だれの分（選ばなければ${esc(mname(ME))}の分）</label>${reqChips('nr-reqs',[])}</div>
+   <div class="f"><label>写真（なくてもOK・戦利品で見比べる用）</label><input type="file" accept="image/*" id="nr-img"></div>
+   <p class="hint">買った人は「${esc(mname(ME))}」になります。</p>
+   <div class="btns"><button class="btn" data-act="close">やめる</button><button class="btn primary" data-act="noraSave">登録</button></div>`);
+}
+async function noraSave(){
+  const nm=$('#nr-name').value.trim(),amt=Number($('#nr-amt').value)||0,cn=$('#nr-cname').value.trim(),sp=$('#nr-space').value.trim(),day=$('#nr-day').value;
+  if(!nm){toast('品名を入れてください');return}
+  if(!(amt>0)){toast('金額を入れてください');return}
+  let rq=readReqs($('.nr-reqs'));if(!rq.length)rq=[ME];
+  const f=$('#nr-img').files[0];
+  // 同じスペース（か同じサークル名）がもうあればそこに入れる
+  const norm=x=>String(x||'').replace(/\s/g,'').toLowerCase();
+  let c=S.circles.find(x=>(sp&&norm(x.space)===norm(sp))||(!sp&&cn&&norm(x.name)===norm(cn)));
+  if(!c){c={id:uid(),status:'todo',mapId:null,x:null,y:null,name:cn||'野良',space:sp,day,assignee:ME,nora:true};S.circles.push(c);}
+  const it={id:uid(),circleId:c.id,status:'bought',name:nm,price:amt,qty:1,priority:2,buyer:ME,actual:null,boughtAt:Date.now(),nora:true};setReqs(it,rq);
+  if(f){const fi=(await filesToImages([f],1400,0.82,false))[0];if(fi){const key='m-'+c.id+'-'+Date.now();await imgPut(key,fi);
+    if(!c.menuImg)c.menuImg=key;else it.img=key;}}
+  touch(it);S.items.push(it);touch(c);save();closeSheet();render();
+  toast(`登録しました（${nm} ${yen(amt)}・${rq.map(r=>mname(r)).join('・')}の分）`);
+}
 /* ---- 戦利品：買った物を画像つきで確認（金額と品物が合っているか） ---- */
 function lootItems(mid){return S.items.filter(i=>i.status==='bought'&&reqs(i).includes(mid)&&inDay(circle(i.circleId)))}
 function lootHtml(){
@@ -970,11 +999,12 @@ function lootHtml(){
   const cs=[...byC.keys()].map(k=>circle(k)||{id:'',name:'（サークルなし）',space:''}).sort(cmpSpace);
   const row=i=>{const rs=reqs(i),q=Number(i.qty)||1,mine=shareOf(i,mid);
     const by=i.buyer===mid?`<span class="pill done" style="font-size:.75em">${me?'自分':esc(mname(mid))}が購入</span>`:`<span class="pill queue" style="font-size:.75em">${esc(mname(i.buyer)||'？')}が購入</span>`;
-    return `<div class="loot-row"><div style="min-width:0;flex:1"><div><b>${esc(i.name)}</b>${q>1?` ×${q}`:''}</div>
+    return `<div class="loot-row">${i.img?`<div class="thumb" data-img="${i.img}" data-act="openItem" data-id="${i.id}"></div>`:''}<div style="min-width:0;flex:1"><div><b>${esc(i.name)}</b>${i.nora?' <span class="hint" style="margin:0">野良</span>':''}${q>1?` ×${q}`:''}</div>
       <div style="margin-top:2px">${by}</div>
       <div class="hint" style="margin:2px 0 0">${Number(i.price)?yen(Number(i.price))+(q>1?' ×'+q:''):''}${rs.length>1?`${Number(i.price)?' ・ ':''}全体 ${yen(itemTotal(i))}を${rs.length}人で`:''}</div></div>
       <div style="text-align:right;flex:none"><b>${yen(mine)}</b><br><button class="btn small" style="margin-top:2px" data-act="editBuy" data-id="${i.id}">直す</button></div></div>`};
-  return `<div class="chips">${S.members.map(m=>`<button class="chip ${m.id===mid?'on':''}" data-act="lootWho" data-id="${m.id}">${esc(m.id===ME?m.name+'（自分）':m.name)}</button>`).join('')}</div>
+  return `<button class="btn primary block" style="margin-bottom:8px" data-act="noraAdd">＋ 野良で買った物を登録</button>
+  <div class="chips">${S.members.map(m=>`<button class="chip ${m.id===mid?'on':''}" data-act="lootWho" data-id="${m.id}">${esc(m.id===ME?m.name+'（自分）':m.name)}</button>`).join('')}</div>
   <div class="mysum"><div>買った合計<b>${yen(all)}</b><span class="hint" style="margin:0">${lootItems(mid).length}件${left?`・まだ${left}件`:''}</span></div><div>${me?'自分':'本人'}が購入<b>${yen(sSelf)}</b></div><div>人が購入<b>${yen(sOth)}</b></div></div>
   <div class="seg" style="margin:8px 0">${[['all','全部'],['self',(me?'自分':'本人')+'が購入'],['other','人が購入']].map(([k,l])=>`<button data-act="lootF" data-v="${k}" class="${lf===k?'on':''}">${l}</button>`).join('')}</div>
   <p class="hint">${esc(nm)}の分で「買えた」になった物です（だれが買ったかは関係なし）。お品書き画像と見比べて、違っていたら「直す」から変えてください。右の金額は${esc(nm)}の分です。</p>
@@ -1254,6 +1284,8 @@ document.addEventListener('click',async e=>{
   case 'candPurge':{const ones=myCands('rated').filter(k=>rateOf(k)===1);if(!await ask(`★1の候補 ${ones.length} 枚を削除しますか？`))break;const ids=new Set(ones.map(x=>x.id));S.cands=S.cands.filter(x=>!ids.has(x.id));save();render();break;}
   case 'dockClose':V.sel=null;render();break;
   case 'lootWho':V.lootWho=id;render();break;
+  case 'noraAdd':noraForm();break;
+  case 'noraSave':await noraSave();break;
   case 'lootF':V.lootF=el.dataset.v;render();break;
   case 'candOpen':V.candOpen=true;render();break;
   case 'candClose':V.candOpen=false;render();break;
