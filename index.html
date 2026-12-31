@@ -14,7 +14,7 @@
 :root{
   --bg:#f5f4f1; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e2e0dc;
   --accent:#2f5fd0; --accent-ink:#fff;
-  --s-todo:#9a9aa0; --s-going:#4b5563; --s-queue:#f2c300; --s-bought:#2e9d55; --s-soldout:#d14343; --s-skip:#b8b8bd;
+  --s-todo:#9a9aa0; --s-going:#4b5563; --s-queue:#f2c300; --s-bought:#2e9d55; --s-soldout:#d14343; --s-skip:#b8b8bd; --s-miss:#f08c8c;
   --radius:14px; --pin-todo:#e8202a; --pin-p2:#1f6fe5; --pin-p3:#8a3ffc; --pin-p4:#b48cff;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -112,7 +112,7 @@ main{padding:12px 12px}
 .pin{position:absolute;transform:translate(-50%,-50%);padding:4px;pointer-events:auto;cursor:pointer}
 .pin .dot{width:13px;height:13px;border-radius:2px;background:transparent;border:2.5px solid var(--pin-todo);box-shadow:0 0 0 1px #fff,inset 0 0 0 1px #fff}
 .pin.p2 .dot{border-color:var(--pin-p2)} .pin.p3 .dot{border-color:var(--pin-p3)} .pin.p4 .dot{border-color:var(--pin-p4)}
-.pin.going .dot{border-style:dotted;border-width:3px} .pin.queue .dot{border-color:var(--s-queue);border-width:3px;box-shadow:0 0 0 1px #fff,0 0 0 2px rgba(0,0,0,.55),inset 0 0 0 1px rgba(0,0,0,.35)} .pin.done .dot{border-color:var(--s-bought);border-width:2px;opacity:.6}
+.pin.going .dot{border-style:dotted;border-width:3px} .pin.queue .dot{border-color:var(--s-queue);border-width:3px;box-shadow:0 0 0 1px #fff,0 0 0 2px rgba(0,0,0,.55),inset 0 0 0 1px rgba(0,0,0,.35)} .pin.done .dot{border-color:var(--s-bought);border-width:2px;opacity:.6} .pin.miss .dot{border-color:var(--s-miss);border-width:2px;opacity:.75}
 .pin .cnt{position:absolute;top:-6px;left:-6px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#1d1d1f;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;line-height:1}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:4px 0 6px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
@@ -152,7 +152,7 @@ html.lock,body.lock{overflow:hidden;overscroll-behavior:none;height:100%}
 .pin.multi .dot{width:16px;height:16px}
 .dk-same{display:flex;gap:6px;overflow-x:auto;padding:0 12px 10px;align-items:center}
 .sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--pin-todo);vertical-align:-1px}
-.sq.going{background:var(--s-going)}.sq.todo{background:var(--pin-todo)}.sq.queue{background:var(--s-queue)}.sq.done{background:var(--s-bought)}
+.sq.going{background:var(--s-going)}.sq.todo{background:var(--pin-todo)}.sq.queue{background:var(--s-queue)}.sq.done{background:var(--s-bought)}.sq.miss{background:var(--s-miss)}
 .chip.on .sq{box-shadow:0 0 0 1.5px #fff}
 .placing .pin{touch-action:none}
 .placing .pin.dragging{z-index:9}.placing .pin.dragging .dot{transform:scale(1.4);box-shadow:0 0 0 1px #fff,0 0 0 4px rgba(47,95,208,.5),inset 0 0 0 1px #fff}
@@ -240,7 +240,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-30d';
+const APP_VER='2026-12-31a';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -465,6 +465,8 @@ function remainingItems(){return S.items.filter(i=>i.status==='todo'&&inDay(circ
 function mapsForDay(){return S.maps.filter(x=>V.day==='all'||!x.day||x.day===V.day)}
 function circleDone(c){const its=itemsOf(c.id);return its.length>0&&its.every(i=>i.status!=='todo')}
 function cState(c){return circleDone(c)?'done':(c.status||'todo')}
+// 地図の色用：完了のうち1つも買えなかった（売り切れ・見送りだけ）は薄い赤
+function pState(c){const s=cState(c);return s==='done'&&!itemsOf(c.id).some(i=>i.status==='bought')?'miss':s}
 // ほしい人（複数可）。古いデータの requester も読める
 function reqs(i){return (i.requesters&&i.requesters.length)?i.requesters:(i.requester?[i.requester]:[])}
 function setReqs(i,ids){i.requesters=ids;i.requester=ids[0]||null}
@@ -644,7 +646,7 @@ function mapHtml(){
   if(V.mapMode==='area')extra=`<div class="hint">地図をタップしてエリアの印（例：東A）を付けます。印を押すと消せます。</div>`;
   const sel=V.mapMode==='view'?circle(V.sel):null;
   const showDock=sel&&sel.mapId===m.id;
-  const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i style="border-color:var(--pin-p3)"></i>余裕</span><span><i style="border-color:var(--pin-p4)"></i>期待値</span><span><i class="dot3" style="border-color:#555"></i>向かってる</span><span><i style="border-color:var(--s-queue);box-shadow:0 0 0 1px rgba(0,0,0,.5)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}${V.onlyMine?'<span><b>（自分の担当だけ表示中）</b></span>':''}</div>`;
+  const legend=`<div class="mapleg ${V.full?'full':''}"><span><i style="border-color:var(--pin-todo)"></i>最優先</span><span><i style="border-color:var(--pin-p2)"></i>できれば</span><span><i style="border-color:var(--pin-p3)"></i>余裕</span><span><i style="border-color:var(--pin-p4)"></i>期待値</span><span><i class="dot3" style="border-color:#555"></i>向かってる</span><span><i style="border-color:var(--s-queue);box-shadow:0 0 0 1px rgba(0,0,0,.5)"></i>並んでる</span><span><i style="border-color:var(--s-bought);opacity:.6"></i>完了</span><span><i style="border-color:var(--s-miss);opacity:.75"></i>売切・見送り</span>${V.onlyLeft?'<span>（残りだけ表示中）</span>':''}${V.onlyMine?'<span><b>（自分の担当だけ表示中）</b></span>':''}</div>`;
   const ov=`<div class="mapov ${V.full?'full':''}"><button class="btn small ${V.onlyMine?'primary':''}" data-act="onlyMine" aria-pressed="${V.onlyMine?'true':'false'}">自分の担当</button><button class="btn small" data-act="zoom" data-v="-1" aria-label="縮小">－</button><button class="btn small" data-act="zoom" data-v="1" aria-label="拡大">＋</button><button class="btn small primary" data-act="full">${V.full?'閉じる':'全画面'}</button></div>`;
   const mt=mapTotals(m.id,!!V.onlyMine);
   const sumBar=`<button class="mapsum" data-act="mapTotals">${V.onlyMine?'この地図の自分の担当':'この地図の合計'} <b>${yen(mt.plan)}</b><span>まだ ${yen(mt.left)} ›</span></button>`;
@@ -670,7 +672,7 @@ function pinGroups(m){
   for(const g of gs)for(const c of g.list)V.groupOf[c.id]=g.list.map(x=>x.id);
   return gs.map(g=>g.list);
 }
-function groupState(g){const ss=g.map(cState);for(const k of ['queue','going','todo'])if(ss.includes(k))return k;return 'done'}
+function groupState(g){const ss=g.map(pState);for(const k of ['queue','going','todo'])if(ss.includes(k))return k;return ss.includes('done')?'done':'miss'}
 function dockHtml(c){
   const its=itemsOf(c.id).slice().sort((a,b)=>(a.status==='todo'?0:1)-(b.status==='todo'?0:1)||(a.priority-b.priority));
   const left=its.filter(i=>i.status==='todo').length;
@@ -679,7 +681,7 @@ function dockHtml(c){
    <div class="dk-head"><div style="min-width:0"><span class="space">${esc(c.space||'―')}</span> <b>${esc(c.name)}</b>
      <div class="c-meta">担当 <select class="dk-assign" data-id="${c.id}" aria-label="担当を変える">${memberOpts(c.assignee,true)}</select>・残り${left}件${c.note?'・'+esc(c.note):''}</div></div>
      <button class="dk-x" data-act="dockClose" aria-label="閉じる">×</button></div>
-   ${((V.groupOf||{})[c.id]||[]).length>1?`<div class="dk-same"><span class="hint" style="margin:0;white-space:nowrap;flex:none">同じ場所</span>${V.groupOf[c.id].map(id=>{const o=circle(id);return `<button class="chip ${id===c.id?'on':''}" data-act="selCircle" data-id="${id}"><i class="sq ${cState(o)}"></i>${esc(o.space||'―')} ${esc(o.name)}</button>`}).join('')}</div>`:''}
+   ${((V.groupOf||{})[c.id]||[]).length>1?`<div class="dk-same"><span class="hint" style="margin:0;white-space:nowrap;flex:none">同じ場所</span>${V.groupOf[c.id].map(id=>{const o=circle(id);return `<button class="chip ${id===c.id?'on':''}" data-act="selCircle" data-id="${id}"><i class="sq ${pState(o)}"></i>${esc(o.space||'―')} ${esc(o.name)}</button>`}).join('')}</div>`:''}
    ${(c.status==='queue'||c.status==='going')&&c.statusBy&&c.statusBy!==ME&&cState(c)!=='done'?`<div class="dk-warn">${esc(mname(c.statusBy))}が${CST[c.status]}（${hhmm(c.statusAt)}）</div>`:''}
    ${c.menuImg?`<div class="dk-body">
      <div class="dk-img" data-img="${c.menuImg}" data-act="menuImg" data-id="${c.id}"><span class="dk-zoom">タップで拡大</span></div>
@@ -720,9 +722,9 @@ async function saveMapImage(){
   for(const c of cs){const x=c.x*W,y=c.y*H;const t=(c.space||'')+(c.assignee&&!V.onlyMine?' '+mname(c.assignee):'');if(!t)continue;
     g.font=`bold ${Math.round(u*0.65)}px sans-serif`;const tw=g.measureText(t).width;
     g.fillStyle='rgba(255,255,255,.85)';g.fillRect(x+u*0.75,y-u*0.5,tw+u*0.3,u);g.fillStyle='#111';g.textBaseline='middle';g.fillText(t,x+u*0.9,y);}
-  for(const c of cs){const st=cState(c),pr=circlePri(c)<9?circlePri(c):1;const x=c.x*W,y=c.y*H;
-    const color=st==='queue'?col('--s-queue'):st==='done'?col('--s-bought'):PC[pr]||PC[1];
-    g.save();g.globalAlpha=st==='done'?0.6:1;g.setLineDash(st==='going'?[u*0.18,u*0.18]:[]);
+  for(const c of cs){const st=pState(c),pr=circlePri(c)<9?circlePri(c):1;const x=c.x*W,y=c.y*H;
+    const color=st==='queue'?col('--s-queue'):st==='done'?col('--s-bought'):st==='miss'?col('--s-miss'):PC[pr]||PC[1];
+    g.save();g.globalAlpha=st==='done'?0.6:st==='miss'?0.75:1;g.setLineDash(st==='going'?[u*0.18,u*0.18]:[]);
     g.strokeStyle='#fff';g.lineWidth=u*0.42;g.strokeRect(x-u/2,y-u/2,u,u);
     g.strokeStyle=color;g.lineWidth=u*0.28;g.strokeRect(x-u/2,y-u/2,u,u);g.restore();}
   // 右上に見出し
@@ -1178,7 +1180,7 @@ document.addEventListener('click',async e=>{
   case 'selCircle':V.sel=id;render();break;
   case 'pin':{const grp=(el.dataset.group||id).split(',');
     if(V.mapMode==='view'){V.sel=grp.includes(V.sel)?null:grp[0];V.selJust=!!V.sel;render();break;}
-    if(grp.length>1){sheet(`<h3>この場所のサークル（${grp.length}件）</h3>${grp.map(cid=>{const o=circle(cid);return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="flex:1"><i class="sq ${cState(o)}"></i>${esc(o.space||'―')} ${esc(o.name)}</span>${V.mapMode==='place'?`<button class="btn small danger" data-act="unplace" data-id="${cid}">外す</button>`:''}<button class="btn small" data-act="openCircle" data-id="${cid}">開く</button></div>`}).join('')}<div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
+    if(grp.length>1){sheet(`<h3>この場所のサークル（${grp.length}件）</h3>${grp.map(cid=>{const o=circle(cid);return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="flex:1"><i class="sq ${pState(o)}"></i>${esc(o.space||'―')} ${esc(o.name)}</span>${V.mapMode==='place'?`<button class="btn small danger" data-act="unplace" data-id="${cid}">外す</button>`:''}<button class="btn small" data-act="openCircle" data-id="${cid}">開く</button></div>`}).join('')}<div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
     const c=circle(id);if(V.mapMode==='place'){if(await ask(`「${c.space} ${c.name}」を地図から外しますか？`)){c.mapId=null;c.x=c.y=null;touch(c);save();render();}}else circleDetail(c);break;}
   case 'pickPlace':V.placeId=V.placeId===id?null:id;render();break;
   case 'area':{const m=curMap();if(V.mapMode==='area'){if(await ask('この印を消しますか？')){m.areas=m.areas.filter(x=>x.id!==id);save();render();}}
