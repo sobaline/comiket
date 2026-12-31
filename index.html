@@ -241,7 +241,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-31b';
+const APP_VER='2026-12-31d';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -556,7 +556,7 @@ function render(){
   <main>${body}</main>
   ${V.tab==='list'?'<button class="fab" data-act="addCircle" aria-label="サークルを追加">＋</button>':''}
   <nav class="tabs"><div class="in">
-    ${[['list','📋','リスト'],['map','🗺️','地図'],['cand','🖼️','候補'],['pay','💴','精算'],['set','⚙️','設定']].map(([k,ic,l])=>`<button data-tab="${k}" class="${V.tab===k?'on':''}"><span class="ic">${ic}${k==='cand'&&myCands('new').length?`<b class="badge">${myCands('new').length}</b>`:''}</span>${l}</button>`).join('')}
+    ${[['list','📋','リスト'],['map','🗺️','地図'],['cand','🛍️','戦利品'],['pay','💴','精算'],['set','⚙️','設定']].map(([k,ic,l])=>`<button data-tab="${k}" class="${V.tab===k?'on':''}"><span class="ic">${ic}</span>${l}</button>`).join('')}
   </div></nav>`;
   hydrateImgs(app);updateSyncUI();
   if(V.tab==='map')afterMap();
@@ -739,8 +739,9 @@ async function saveMapImage(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();closeSheet();toast('画像を保存しました');
 }
 function mySheet(){
-  const seg=`<div class="seg" style="display:flex;margin:0 0 10px"><button style="flex:1" data-act="myMine" class="${V.myView!=='bought'?'on':''}">自分の分</button><button style="flex:1" data-act="myBought" class="${V.myView==='bought'?'on':''}">自分が買ったもの</button></div>`;
+  const seg=`<div class="seg" style="display:flex;margin:0 0 10px"><button style="flex:1" data-act="myMine" class="${V.myView!=='bought'?'on':''}">自分の分</button><button style="flex:1" data-act="myBought" class="${V.myView==='bought'?'on':''}">自分が買った</button><button style="flex:1" data-act="myGot" class="${V.myView==='got'?'on':''}">買ってもらった</button></div>`;
   if(V.myView==='bought')return myBoughtSheet(seg);
+  if(V.myView==='got')return myGotSheet(seg);
   const t=myTotals(ME),b=Number(member(ME)?.budget)||0;
   const mine=S.items.filter(i=>reqs(i).includes(ME)&&inDay(circle(i.circleId))&&(i.status==='todo'||i.status==='bought'));
   const ord={todo:0,bought:1};mine.sort((a,b)=>ord[a.status]-ord[b.status]||cmpSpace(circle(a.circleId)||{},circle(b.circleId)||{}));
@@ -748,6 +749,7 @@ function mySheet(){
     return `<div class="myrow"><span class="n">${c?`<b>${esc(c.space||'―')}</b> ${esc(c.name)} `:''}${esc(i.name)}${n>1?`<span class="hint" style="margin:0">（全体 ${yen(i.status==='bought'?itemTotal(i):planned(i))}）</span>`:''}${i.status==='bought'&&unpriced(i)?' <span class="unpriced">金額未入力</span>':''}</span><span class="a">${yen(v)}</span></div>`};
   const todo=mine.filter(i=>i.status==='todo'),bt=mine.filter(i=>i.status==='bought');
   sheet(`<h3>${esc(mname(ME))}の分${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>${seg}
+   <button class="btn block primary" style="margin-bottom:8px" data-act="lootMine">📷 買った自分の分を写真つきで見る</button>
    <div class="mysum"><div>合計（予定）<b>${yen(t.plan)}</b></div><div>買った<b>${yen(t.bought)}</b></div><div>まだ<b>${yen(t.left)}</b></div></div>
    ${b>0?`<p class="hint" style="margin-top:-4px">予算 ${yen(b)}・残り <span class="${budgetLeft(ME)<0?'negt':''}">${yen(budgetLeft(ME))}</span>（全日の合計で計算）</p>`:''}
    ${t.unp?`<p class="hint unpriced">値段0円が${t.unp}件あり、予定価格で仮に計算しています</p>`:''}
@@ -755,6 +757,21 @@ function mySheet(){
    ${bt.length?`<h2 class="sec">買った（${bt.length}件）</h2>${bt.map(row).join('')}`:''}
    ${mine.length?'':'<p class="hint">あなたの分の欲しいものはまだありません</p>'}
    <p class="hint">売り切れ・見送りにしたものは入れていません。何人かで欲しい物は、右の金額があなたの分です。</p>
+   <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);
+}
+// 人に買ってもらった自分の分（払った人ごと）
+function myGotSheet(seg){
+  const its=S.items.filter(i=>i.status==='bought'&&i.buyer&&i.buyer!==ME&&reqs(i).includes(ME)&&inDay(circle(i.circleId)));
+  const by=new Map();its.forEach(i=>{if(!by.has(i.buyer))by.set(i.buyer,[]);by.get(i.buyer).push(i)});
+  const tot=its.reduce((x,i)=>x+shareOf(i,ME),0);
+  const blocks=[...by.entries()].map(([b,l])=>[b,l,l.reduce((x,i)=>x+shareOf(i,ME),0)]).sort((a,b)=>b[2]-a[2]);
+  const row=i=>{const c=circle(i.circleId),n=reqs(i).length;
+    return `<div class="myrow"><span class="n">${c?`<b>${esc(c.space||'―')}</b> ${esc(c.name)} `:''}${esc(i.name)}${n>1?`<span class="hint" style="margin:0">（全体 ${yen(itemTotal(i))}）</span>`:''}</span><span class="a">${yen(shareOf(i,ME))}</span></div>`};
+  sheet(`<h3>${esc(mname(ME))}が買ってもらったもの${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>${seg}
+   <div class="mysum"><div>合計（あなたの分）<b>${yen(tot)}</b></div><div>件数<b>${its.length}件</b></div></div>
+   ${blocks.map(([b,l,sum])=>`<h2 class="sec">${esc(mname(b)||'？')}が買った（${l.length}件・${yen(sum)}）</h2>${l.sort((a,b)=>cmpSpace(circle(a.circleId)||{},circle(b.circleId)||{})).map(row).join('')}`).join('')}
+   ${its.length?'':'<p class="hint">人に買ってもらったものはまだありません</p>'}
+   <p class="hint">ほかの人が「買えた」を押した、あなたの分の品物です。右の金額があなたの分（その人に払う金額）です。</p>
    <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);
 }
 function boughtTotals(mid){let tot=0,own=0,n=0;for(const i of S.items){if(i.status!=='bought'||i.buyer!==mid||!inDay(circle(i.circleId)))continue;n++;tot+=itemTotal(i);own+=shareOf(i,mid)}return {tot,own,other:tot-own,n}}
@@ -928,10 +945,11 @@ function candGroup(k){return k.mark==='done'?'done':rateOf(k)>0?'rated':'new'}
 function myCands(g){return S.cands.filter(x=>x.owner===ME&&(!g||candGroup(x)===g)).sort((a,b)=>g==='rated'?(rateOf(b)-rateOf(a))||((b.createdAt||0)-(a.createdAt||0)):(b.createdAt||0)-(a.createdAt||0))}
 const starsHtml=(k,big)=>`<div class="stars ${big?'big':''}">${[1,2,3,4,5].map(n=>`<button class="${rateOf(k)>=n?'on':''}" data-act="candRate" data-id="${k.id}" data-v="${n}" aria-label="${n}">★</button>`).join('')}</div>`;
 function candHtml(){
-  const f=V.candF||'new';let list=myCands(f);const mn=V.candMin||1;if(f==='rated')list=list.filter(k=>rateOf(k)>=mn);
-  const seg=`<div class="seg" style="margin-bottom:8px">${Object.entries(CF).map(([k,l])=>`<button data-candf="${k}" class="${f===k?'on':''}">${l} ${myCands(k).length}</button>`).join('')}<button data-candf="loot" class="${f==='loot'?'on':''}">戦利品 ${lootItems(ME).length}</button></div>`;
-  if(f==='loot')return seg+lootHtml();
-  return `<div class="toolbar"><label class="btn primary small" style="cursor:pointer">＋ 画像をまとめて追加<input type="file" accept="image/*,application/pdf,.pdf" multiple id="cand-add" style="display:none"></label>
+  let f=V.candF||'new';if(!CF[f])f='new';let list=myCands(f);const mn=V.candMin||1;if(f==='rated')list=list.filter(k=>rateOf(k)>=mn);
+  const seg=`<div class="seg" style="margin-bottom:8px">${Object.entries(CF).map(([k,l])=>`<button data-candf="${k}" class="${f===k?'on':''}">${l} ${myCands(k).length}</button>`).join('')}</div>`;
+  if(!V.candOpen)return lootHtml();
+  return `<button class="btn small" style="margin-bottom:8px" data-act="candClose">← 戦利品に戻る</button>
+  <div class="toolbar"><label class="btn primary small" style="cursor:pointer">＋ 画像をまとめて追加<input type="file" accept="image/*,application/pdf,.pdf" multiple id="cand-add" style="display:none"></label>
     ${myCands('new').length?`<button class="btn small" data-act="candSort">1枚ずつ評価する</button>`:''}</div>
   <p class="hint">ここはあなたの画面にだけ出ます。お品書きのスクショなどをためて、★1〜5で評価し、良いものから共有リストに登録してください。</p>
   ${seg}
@@ -940,24 +958,32 @@ function candHtml(){
   ${f==='rated'&&myCands('rated').some(k=>rateOf(k)===1)?`<button class="btn small danger" data-act="candPurge">★1の候補を全部削除</button>`:''}`;
 }
 /* ---- 戦利品：買った物を画像つきで確認（金額と品物が合っているか） ---- */
-function lootItems(mid){return S.items.filter(i=>i.status==='bought'&&i.buyer===mid&&inDay(circle(i.circleId)))}
+function lootItems(mid){return S.items.filter(i=>i.status==='bought'&&reqs(i).includes(mid)&&inDay(circle(i.circleId)))}
 function lootHtml(){
-  const mid=V.lootWho&&member(V.lootWho)?V.lootWho:ME;const its=lootItems(mid);
-  const tot=its.reduce((x,i)=>x+itemTotal(i),0);
+  const mid=V.lootWho&&member(V.lootWho)?V.lootWho:ME,me=mid===ME,nm=me?'自分':mname(mid);
+  let its=lootItems(mid);
+  const all=its.reduce((x,i)=>x+shareOf(i,mid),0),selfB=its.filter(i=>i.buyer===mid),othB=its.filter(i=>i.buyer!==mid);
+  const sSelf=selfB.reduce((x,i)=>x+shareOf(i,mid),0),sOth=othB.reduce((x,i)=>x+shareOf(i,mid),0);
+  const left=S.items.filter(i=>i.status==='todo'&&reqs(i).includes(mid)&&inDay(circle(i.circleId))).length;
+  const lf=V.lootF||'all';if(lf==='self')its=selfB;else if(lf==='other')its=othB;
   const byC=new Map();its.forEach(i=>{const k=i.circleId||'';if(!byC.has(k))byC.set(k,[]);byC.get(k).push(i)});
   const cs=[...byC.keys()].map(k=>circle(k)||{id:'',name:'（サークルなし）',space:''}).sort(cmpSpace);
-  const who=r=>r===mid?(mid===ME?'自分':mname(r)):mname(r);
+  const row=i=>{const rs=reqs(i),q=Number(i.qty)||1,mine=shareOf(i,mid);
+    const by=i.buyer===mid?`<span class="pill done" style="font-size:.75em">${me?'自分':esc(mname(mid))}が購入</span>`:`<span class="pill queue" style="font-size:.75em">${esc(mname(i.buyer)||'？')}が購入</span>`;
+    return `<div class="loot-row"><div style="min-width:0;flex:1"><div><b>${esc(i.name)}</b>${q>1?` ×${q}`:''}</div>
+      <div style="margin-top:2px">${by}</div>
+      <div class="hint" style="margin:2px 0 0">${Number(i.price)?yen(Number(i.price))+(q>1?' ×'+q:''):''}${rs.length>1?`${Number(i.price)?' ・ ':''}全体 ${yen(itemTotal(i))}を${rs.length}人で`:''}</div></div>
+      <div style="text-align:right;flex:none"><b>${yen(mine)}</b><br><button class="btn small" style="margin-top:2px" data-act="editBuy" data-id="${i.id}">直す</button></div></div>`};
   return `<div class="chips">${S.members.map(m=>`<button class="chip ${m.id===mid?'on':''}" data-act="lootWho" data-id="${m.id}">${esc(m.id===ME?m.name+'（自分）':m.name)}</button>`).join('')}</div>
-  <div class="card" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:baseline"><span>${esc(mname(mid))}が買った物 <b>${its.length}件</b></span><span>払った合計 <b style="font-size:1.25em">${yen(tot)}</b></span></div>
-  <p class="hint">「買えた」を押した物です。画像を押すと大きくなります。金額が違うときは「直す」から変えてください。</p>
-  ${its.length?cs.map(c=>{const list=byC.get(c.id)||[];const sub=list.reduce((x,i)=>x+itemTotal(i),0);
-    const rows=list.map(i=>{const rs=reqs(i),q=Number(i.qty)||1;
-      return `<div class="loot-row"><div style="min-width:0;flex:1"><div><b>${esc(i.name)}</b>${q>1?` ×${q}`:''}</div>
-        <div class="hint" style="margin:0">${Number(i.price)?yen(Number(i.price))+(q>1?' ×'+q:'')+' ・ ':''}${rs.length?rs.map(r=>esc(who(r))+(rs.length>1?' '+yen(shareOf(i,r)):'')).join('・')+'の分':'だれの分か未設定'}</div></div>
-        <div style="text-align:right;flex:none"><b>${yen(itemTotal(i))}</b><br><button class="btn small" style="margin-top:2px" data-act="editBuy" data-id="${i.id}">直す</button></div></div>`}).join('');
-    return `<div class="card loot">${c.id?`<div class="loot-h"><b>${esc(c.space||'―')}</b> ${esc(c.name)}<span style="margin-left:auto">${yen(sub)}</span></div>`:''}
+  <div class="mysum"><div>買った合計<b>${yen(all)}</b><span class="hint" style="margin:0">${lootItems(mid).length}件${left?`・まだ${left}件`:''}</span></div><div>${me?'自分':'本人'}が購入<b>${yen(sSelf)}</b></div><div>人が購入<b>${yen(sOth)}</b></div></div>
+  <div class="seg" style="margin:8px 0">${[['all','全部'],['self',(me?'自分':'本人')+'が購入'],['other','人が購入']].map(([k,l])=>`<button data-act="lootF" data-v="${k}" class="${lf===k?'on':''}">${l}</button>`).join('')}</div>
+  <p class="hint">${esc(nm)}の分で「買えた」になった物です（だれが買ったかは関係なし）。お品書き画像と見比べて、違っていたら「直す」から変えてください。右の金額は${esc(nm)}の分です。</p>
+  ${its.length?cs.map(c=>{const list=byC.get(c.id)||[];const sub=list.reduce((x,i)=>x+shareOf(i,mid),0);
+    const rows=list.map(row).join('');
+    return `<div class="card loot"><div class="loot-h"><b>${esc(c.space||'―')}</b> ${esc(c.name)}<span style="margin-left:auto">${yen(sub)}</span></div>
       ${c.menuImg?`<div class="c-body"><div class="c-img" data-img="${c.menuImg}" data-act="menuImg" data-id="${c.id}"></div><div class="c-items">${rows}</div></div>`:rows}</div>`}).join('')
-  :`<div class="empty">${V.day!=='all'?esc(V.day)+'に':''}「買えた」にした物はまだありません</div>`}`;
+  :`<div class="empty">${V.day!=='all'?esc(V.day)+'に':''}買えた物はまだありません</div>`}
+  <button class="btn small" style="margin-top:14px" data-act="candOpen">🖼️ 候補（お品書き画像の評価）を開く${myCands('new').length?` 未評価${myCands('new').length}`:''}</button>`;
 }
 function candCard(k){
   const c=k.circleId&&circle(k.circleId);
@@ -1228,11 +1254,16 @@ document.addEventListener('click',async e=>{
   case 'candPurge':{const ones=myCands('rated').filter(k=>rateOf(k)===1);if(!await ask(`★1の候補 ${ones.length} 枚を削除しますか？`))break;const ids=new Set(ones.map(x=>x.id));S.cands=S.cands.filter(x=>!ids.has(x.id));save();render();break;}
   case 'dockClose':V.sel=null;render();break;
   case 'lootWho':V.lootWho=id;render();break;
+  case 'lootF':V.lootF=el.dataset.v;render();break;
+  case 'candOpen':V.candOpen=true;render();break;
+  case 'candClose':V.candOpen=false;render();break;
+  case 'lootMine':closeSheet();V.lootWho=ME;V.lootF='all';V.candOpen=false;V.tab='cand';render();break;
   case 'menuImg':{const c=circle(id);sheet(`<h3>お品書き：${esc(c.name)}</h3><img class="big-img" data-img="${c.menuImg}" alt="お品書き"><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
   case 'mapMenu':sheet(`<h3>地図のメニュー</h3><button class="btn block primary" style="margin-bottom:8px" data-act="saveMapImg">この地図を画像で保存（四角つき）</button><p class="hint" id="offline-st" style="margin:0 0 10px">オフライン準備を確認中…</p><button class="btn block" style="margin-bottom:8px" data-act="addMap">＋ 地図を追加</button><button class="btn block" style="margin-bottom:8px" data-act="editMap">この地図の設定・削除</button><button class="btn block" style="margin-bottom:8px" data-act="toggleLeft">${V.onlyLeft?'完了したサークルも表示する':'残りだけ表示する'}</button><div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);offlineStatus().then(t=>{const e=$('#offline-st');if(e)e.textContent=t});break;
   case 'myTotal':V.myView='mine';mySheet();break;
   case 'myMine':V.myView='mine';mySheet();break;
   case 'myBought':V.myView='bought';mySheet();break;
+  case 'myGot':V.myView='got';mySheet();break;
   case 'boughtBy':myBoughtSheet('',id);break;
   case 'allTotal':{const a=allTotals();
     sheet(`<h3>全体の合計${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>
