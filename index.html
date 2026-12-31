@@ -191,10 +191,6 @@ nav.tabs button .ic{position:relative}
 .dk-assign{font:inherit;font-size:13px;font-weight:700;padding:3px 6px;border-radius:8px;border:1px solid var(--line);background:#fff;max-width:9em}
 .mapsum{display:flex;align-items:baseline;gap:8px;width:100%;font:inherit;font-size:13px;color:var(--sub);background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px 10px;margin-bottom:6px;text-align:left;cursor:pointer}
 .mapsum b{color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}.mapsum span{margin-left:auto;white-space:nowrap}
-.strow{padding:8px 0;border-bottom:1px solid var(--line)}
-.sthead{display:flex;align-items:center;gap:8px}.stp{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
-.mvp{background:#f2c300;color:#1d1d1f;font-size:11px;font-weight:800;border-radius:6px;padding:1px 6px}
-.stbar{height:8px;background:#eee;border-radius:4px;overflow:hidden;margin-top:4px}.stbar i{display:block;height:100%;background:var(--accent)}
 .dk-links{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 10px}
 .dk-links a{text-decoration:none;color:inherit}
 .fullbar{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:46;display:flex;gap:6px}
@@ -241,7 +237,7 @@ h2.sec{font-size:15px;margin:18px 0 8px}
 const SB_URL='https://mrfvtutjxtvisrnxzznt.supabase.co';
 const SB_KEY='sb_publishable_wQ6ifVclgLKUB0WJPOvSRg_6Q39pPVY';
 const BUCKET='comiket';
-const APP_VER='2026-12-31e';
+const APP_VER='2026-12-31f';
 const uid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);};
 const EID=(new URLSearchParams(location.search).get('e')||'').toLowerCase();
 const validEid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(EID);
@@ -794,32 +790,6 @@ function myBoughtSheet(seg,mid){
    <p class="hint">${me?'あなた':esc(mname(mid))+'さん'}が「買えた」を押した（払った）ものです。だれの分かに関係なく全部出します。</p>
    <div class="btns">${me?'':'<button class="btn block" data-act="allTotal">戻る</button>'}<button class="btn block" data-act="close">閉じる</button></div>`);
 }
-/* ---- 成績：成功率・貢献率 ---- */
-const pct=(a,b)=>b?Math.round(a*100/b):null;
-const pctTxt=v=>v==null?'―':v+'%';
-function statsSheet(){
-  const its=S.items.filter(i=>inDay(circle(i.circleId)));
-  const B=its.filter(i=>i.status==='bought'),SO=its.filter(i=>i.status==='soldout');
-  const p1=its.filter(i=>Number(i.priority)===1),p1B=p1.filter(i=>i.status==='bought').length,p1S=p1.filter(i=>i.status==='soldout').length;
-  const succ=pct(B.length,B.length+SO.length),ach=pct(B.length,its.length);
-  const rows=S.members.map(m=>{
-    const mb=B.filter(i=>i.buyer===m.id),others=mb.filter(i=>reqs(i).some(r=>r!==m.id));
-    const paid=mb.reduce((a,i)=>a+itemTotal(i),0);
-    const asg=its.filter(i=>circle(i.circleId)?.assignee===m.id),aB=asg.filter(i=>i.status==='bought').length,aS=asg.filter(i=>i.status==='soldout').length;
-    const cir=S.circles.filter(c=>inDay(c)&&c.assignee===m.id),cDone=cir.filter(circleDone).length;
-    return {m,n:mb.length,others:others.length,paid,contrib:pct(mb.length,B.length),asucc:pct(aB,aB+aS),cir:cir.length,cDone}}).sort((a,b)=>b.n-a.n||b.paid-a.paid);
-  const top=rows[0]&&rows[0].n>0?rows[0].m.id:null;
-  sheet(`<h3>成績${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>
-   <div class="mysum"><div>成功率<b>${pctTxt(succ)}</b><span class="hint" style="margin:0">${B.length}／${B.length+SO.length}件</span></div>
-     <div>最優先の成功<b>${pctTxt(pct(p1B,p1B+p1S))}</b><span class="hint" style="margin:0">${p1B}／${p1B+p1S}件</span></div>
-     <div>達成率<b>${pctTxt(ach)}</b><span class="hint" style="margin:0">全${its.length}件中</span></div></div>
-   <h2 class="sec">貢献率（買った件数の割合）</h2>
-   ${rows.map(r=>`<div class="strow"><div class="sthead"><b>${esc(r.m.name)}</b>${r.m.id===top?'<span class="mvp">MVP</span>':''}<span class="stp">${pctTxt(r.contrib)}</span></div>
-     <div class="stbar"><i style="width:${r.contrib||0}%"></i></div>
-     <div class="hint" style="margin:2px 0 0">買った ${r.n}件（うち人の分 ${r.others}件）・払った ${yen(r.paid)}・担当 ${r.cDone}/${r.cir}サークル完了・担当の成功率 ${pctTxt(r.asucc)}</div></div>`).join('')}
-   <p class="hint">成功率＝買えた ÷（買えた＋売り切れ）。見送りは数えません。達成率＝買えた ÷ 登録したすべての品物。貢献率は「買えた」を押した人（払った人）で数えます。</p>
-   <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);
-}
 function areaHl(a){const c=circle(V.hlCircle);if(!c||c.mapId)return false;return a.label&&spaceKey(c.space).startsWith(spaceKey(a.label));}
 function afterMap(){
   const inner=$('#mapinner');if(!inner)return;
@@ -869,7 +839,6 @@ function payHtml(){
   const up=S.items.filter(i=>i.status==='bought'&&!(itemTotal(i)>0)); // 値段が0円のまま買えたになっている物だけ知らせる
   return `${up.length?`<div class="card" style="padding:10px 12px;border-color:#f0c36d;background:#fff8e6"><b class="unpriced">値段が0円の買った物 ${up.length}件</b><div class="hint" style="margin:2px 0 6px">値段が登録されていないので0円で計算しています。金額を入れてください。</div>
    ${up.map(i=>{const c=circle(i.circleId);return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0"><span>${esc(c?c.space+' ':'')}${esc(i.name)}</span><button class="btn small" data-act="editBuy" data-id="${i.id}">金額を入れる</button></div>`}).join('')}</div>`:''}
-  <button class="btn block" style="margin-bottom:6px" data-act="stats">成績を見る（成功率・貢献率）</button>
   <h2 class="sec" style="margin-top:4px">立て替え（だれがだれの分を払ったか）</h2>
   ${ds.length?`<table class="t"><tr><th>払った人</th><th>だれの分</th><th style="text-align:right">金額</th></tr>
    ${ds.map(d=>`<tr><td>${esc(mname(d.to))}</td><td>${esc(mname(d.from))}</td><td class="n">${yen(d.amount)}</td></tr><tr><td colspan="3" class="hint" style="padding-top:0">${esc(d.lines.join('、'))}</td></tr>`).join('')}</table>`:'<div class="empty">立て替えはまだありません（自分の分を自分で買った分は含みません）</div>'}
@@ -1304,12 +1273,10 @@ document.addEventListener('click',async e=>{
      <h2 class="sec">メンバーごと</h2>${S.members.map(m=>{const t=myTotals(m.id);return `<div class="myrow"><span class="n"><b>${esc(m.name)}</b><span class="hint" style="margin:0"> 買った ${yen(t.bought)}・まだ ${yen(t.left)}</span></span><span class="a">${yen(t.plan)}</span></div>`}).join('')}
      <h2 class="sec">買った人ごと（払った金額）</h2>${S.members.map(m=>{const t=boughtTotals(m.id);return `<button class="myrow" style="width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;font:inherit;color:inherit" data-act="boughtBy" data-id="${m.id}"><span class="n"><b>${esc(m.name)}</b><span class="hint" style="margin:0"> ${t.n}件・自分の分 ${yen(t.own)}・人の分 ${yen(t.other)}</span></span><span class="a">${yen(t.tot)} ›</span></button>`}).join('')}
      <p class="hint">売り切れ・見送りにしたものは入れていません。「メンバーごと」は欲しい人の割り分、「買った人ごと」は「買えた」を押した人が払った金額です。名前を押すと中身が見られます。</p>
-     <button class="btn block" data-act="stats">成績を見る（成功率・貢献率）</button>
      <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;}
   case 'mapTotals':sheet(`<h3>地図ごとの合計${V.day!=='all'?'（'+esc(V.day)+'）':''}</h3>${mapTotalsHtml()||'<p class="hint">地図がまだありません</p>'}
     <p class="hint">その地図に置いたサークルの欲しい物の合計です（売り切れ・見送りは除く）。「自分の担当」は、自分が買いに行くサークルの分で、だれの分かは問いません。</p>
     <div class="btns"><button class="btn block" data-act="close">閉じる</button></div>`);break;
-  case 'stats':statsSheet();break;
   case 'onlyMine':V.onlyMine=!V.onlyMine;render();toast(V.onlyMine?'自分の担当だけ表示しています':'全員の担当を表示しています');break;
   case 'saveMapImg':saveMapImage();break;
   case 'toggleLeft':V.onlyLeft=!V.onlyLeft;closeSheet();render();break;
